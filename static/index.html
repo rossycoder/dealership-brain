@@ -304,6 +304,15 @@ select:focus,input[type="date"]:focus{border-color:var(--vio);outline:none}
   background:var(--panel);color:var(--dim);font-size:13px;line-height:1.6;display:flex;flex-wrap:wrap;
   gap:8px 18px;align-items:center;justify-content:space-between}
 .mkt-foot a{color:#93c5fd}
+.faq{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.faq-item{border:1px solid var(--line);border-radius:16px;padding:16px 18px;background:rgba(255,255,255,.02)}
+.faq-item h4{margin:0 0 6px;font-size:14.5px}
+.faq-item p{margin:0;color:var(--dim);font-size:13px;line-height:1.6}
+.faq-item p b{color:var(--txt)}
+.mkt-col ol{margin:0;padding-left:18px;color:var(--dim);font-size:13px;line-height:1.6}
+.mkt-col ol li{margin-bottom:6px}
+.mkt-col ol b{color:var(--txt)}
+@media(max-width:720px){.faq{grid-template-columns:1fr}}
 @media(max-width:720px){
   .mkt-wrap{padding:0 12px 4px}
   .mkt-hero{padding:22px 18px 18px;border-radius:16px}
@@ -646,19 +655,65 @@ select:focus,input[type="date"]:focus{border-color:var(--vio);outline:none}
       <div class="plan"><h4>Free Trial</h4><div class="price">$0 <span>14 days</span></div>
         <ul><li>All features unlocked</li><li>Your own private workspace</li><li>No card needed</li></ul>
         <button class="btn" type="button" onclick="openAuth('signup')">Start free</button></div>
-      <div class="plan hot"><h4>Care</h4><div class="price">$600 <span>/month</span></div>
+      <div class="plan hot"><h4>Care</h4><div class="price">$600 <span>USD/month</span></div>
         <ul><li>Everything in Trial</li><li>Callback SLA + Promise Watch agents</li><li>Staff leaderboard &amp; alert log</li><li>Email support</li></ul>
         <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
-      <div class="plan"><h4>Growth</h4><div class="price">$1,200 <span>/month</span></div>
+      <div class="plan"><h4>Growth</h4><div class="price">$1,200 <span>USD/month</span></div>
         <ul><li>Everything in Care</li><li>Smart Match + follow-up agent</li><li>Priority support</li><li>Monthly performance review</li></ul>
         <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
     </div>
-    <p class="mkt-note"><b>One-time setup: $1,500</b> — done-for-you onboarding: we set up your inventory and your team. Activation is manual for now: start the trial and we arrange payment with you personally — <b>no card needed to start</b>. For comparison, full AI follow-up at the established platforms starts around <b>$1,499–$1,995/month</b> — and you still have to book a call to hear it.</p>
+    <p class="mkt-note"><b>One-time setup: $1,500 USD</b> — done-for-you onboarding: we set up your inventory and your team. Activation is manual for now: start the trial and we arrange payment with you personally — <b>no card needed to start</b>. For comparison, full AI follow-up at the established platforms starts around <b>$1,499–$1,995/month</b> — and you still have to book a call to hear it.<br><b>No contracts:</b> billing is month-to-month — cancel by email any time, keep access until the end of the month you’ve paid for, and nothing is charged after that. If your trial ends and you don’t pick a plan, you pay nothing. Details in the <a href="#mktFaq">FAQ</a> and <a href="#mktTerms">Terms &amp; Privacy</a> below.</p>
+  </section>
+
+  <section class="mkt-sec" id="mktFaq">
+    <p class="mkt-eyebrow">FAQ</p>
+    <h2>Straight answers, before you pay anything.</h2>
+    <p class="lede">The questions every dealership owner asks first — answered plainly, including the uncomfortable ones.</p>
+    <div class="faq">
+      <div class="faq-item"><h4>Is the price in USD? Any tax on top?</h4><p>Yes — all prices are in US dollars. Payment is arranged by email, so we confirm your exact total in writing before you pay anything, including any tax that applies to you.</p></div>
+      <div class="faq-item"><h4>Is the $1,500 setup fee mandatory?</h4><p>It applies once, when you move from the free trial to a paid plan. It covers done-for-you onboarding: we set up your inventory and your team for you. It is not a monthly cost, and the trial itself has no setup fee.</p></div>
+      <div class="faq-item"><h4>How do I cancel? What about refunds and contract length?</h4><p>There is no long-term contract — billing is month-to-month. Cancel by email at any time: you keep access until the end of the month you’ve paid for, and nothing is charged after that. The one-time setup fee covers onboarding work already done, so it isn’t refundable once onboarding is complete.</p></div>
+      <div class="faq-item"><h4>What happens when my 14-day trial ends? Any usage limits?</h4><p>If you don’t choose a plan, nothing is charged. We keep your trial workspace for 30 days, then delete it. The trial includes all features and needs no card. We don’t publish usage caps (seats, leads or messages) at this early stage.</p></div>
+      <div class="faq-item"><h4>How is my customer data kept private and secure?</h4><p>Every dealership gets its own private workspace. Your data is never shared with other dealerships and never sold. Passwords are stored hashed, never in plain text. Login is by email and password (at least 8 characters).</p></div>
+      <div class="faq-item"><h4>What is the real contact email — and who supports me?</h4><p>Our email is <b>rozeena031@gmail.com</b>. Support is founder-led: Rozeena, who built Dealership Brain, handles onboarding and support personally. Care includes email support; Growth includes priority email support.</p></div>
+      <div class="faq-item"><h4>Does any real dealership use this yet? Can I get a reference?</h4><p>Not yet — Dealership Brain is new, and the first dealerships are being onboarded now. Our public demo (“Velocity Motors”) uses fictional data and says so openly. We can’t offer a customer reference today, but we’re happy to walk you through the product and answer anything by email.</p></div>
+    </div>
+  </section>
+
+  <section class="mkt-sec" id="mktTerms">
+    <p class="mkt-eyebrow">Terms &amp; Privacy</p>
+    <h2>The fine print, in plain English.</h2>
+    <div class="mkt-cols">
+      <div class="mkt-col"><h3>Terms of service</h3><ol>
+        <li><b>What the service is.</b> Dealership Brain is a multi-agent support system for car dealerships, provided by GearShift Digital. It answers leads, tracks callback promises, and offers tools such as Smart Match, trade-in valuation, test-drive booking and a finance calculator.</li>
+        <li><b>Free trial.</b> The trial lasts 14 days, includes all features, and gives you a private workspace. No card is needed.</li>
+        <li><b>Per dealership.</b> Each plan covers one dealership (one rooftop).</li>
+        <li><b>Month-to-month billing.</b> No long-term contract. Prices are in US dollars: Care $600/month, Growth $1,200/month.</li>
+        <li><b>Manual payment.</b> There is no online checkout yet. After your trial starts, we arrange activation and payment with you personally by email.</li>
+        <li><b>Cancellation.</b> Cancel by email at any time. Access continues until the end of the current paid month; no further charges follow.</li>
+        <li><b>Setup fee.</b> The one-time $1,500 setup fee covers done-for-you onboarding and is not refundable once onboarding is complete.</li>
+        <li><b>Acceptable use.</b> Use the service lawfully and only for your own dealership. Don’t try to access other workspaces, break the service, or misuse it.</li>
+        <li><b>Demo data is fictional.</b> The public demo (“Velocity Motors”) uses made-up data and does not represent a real dealership or real results.</li>
+        <li><b>Provided “as is”.</b> The product is in an early stage and is provided “as is”, without guarantees of uninterrupted or error-free operation.</li>
+        <li><b>Questions.</b> Email rozeena031@gmail.com.</li>
+      </ol></div>
+      <div class="mkt-col"><h3>Privacy policy</h3><ol>
+        <li><b>What we collect.</b> Your account name and email, and the dealership data you enter into your workspace (such as inventory, leads and team details).</li>
+        <li><b>Why.</b> To run the service for your dealership and to support you.</li>
+        <li><b>Private workspaces.</b> Each dealership has its own private workspace.</li>
+        <li><b>Never shared between dealerships.</b> Your data is not visible to other dealerships.</li>
+        <li><b>Never sold.</b> We never sell your data. Not now, not ever.</li>
+        <li><b>Passwords.</b> Stored hashed, never in plain text. Login is by email and password (minimum 8 characters).</li>
+        <li><b>Who can access it.</b> You and your team in your workspace. Rozeena, the founder, may access it when needed to provide onboarding and support.</li>
+        <li><b>Deletion.</b> Ask us any time and we delete your data. If a trial ends with no plan chosen, the trial workspace is deleted after 30 days.</li>
+        <li><b>Contact.</b> For privacy questions or deletion requests, email rozeena031@gmail.com.</li>
+      </ol></div>
+    </div>
   </section>
 
   <div class="mkt-foot" id="mktFoot">
-    <span><b>Dealership Brain</b> by <b>GearShift Digital</b> — a problem-solving agency for car dealerships. The demo workspace above (Velocity Motors) uses fictional data; the engine and agents are 100% real.</span>
-    <span><a href="#mktPricing">Pricing</a> · <a href="#" onclick="openAuth('signup');return false;">Start free trial</a> · <a href="#" onclick="mktShow();return false;">What is this?</a></span>
+    <span><b>Dealership Brain</b> by <b>GearShift Digital</b> — a small agency that builds software for car dealerships. Dealership Brain was built by Rozeena, a developer who builds software for dealerships (and does not work at one); onboarding and support are founder-led. Contact: <a href="mailto:rozeena031@gmail.com">rozeena031@gmail.com</a>. The demo workspace above (Velocity Motors) uses fictional data; the engine and agents are 100% real.</span>
+    <span><a href="#mktPricing">Pricing</a> · <a href="#mktFaq">FAQ</a> · <a href="#mktTerms">Terms &amp; Privacy</a> · <a href="#" onclick="openAuth('signup');return false;">Start free trial</a> · <a href="#" onclick="mktShow();return false;">What is this?</a></span>
   </div>
 </div>
 
@@ -1479,14 +1534,14 @@ function chipSend(el){$('msg').value=el.textContent;send();}
       <div class="plan"><h4>Free Trial</h4><div class="price">$0 <span>14 days</span></div>
         <ul><li>All features unlocked</li><li>Your own private workspace</li><li>No card needed</li></ul>
         <button class="btn" type="button" onclick="closePricing();openAuth('signup')">Start free</button></div>
-      <div class="plan hot"><h4>Care</h4><div class="price">$600 <span>/month</span></div>
+      <div class="plan hot"><h4>Care</h4><div class="price">$600 <span>USD/month</span></div>
         <ul><li>Everything in Trial</li><li>Callback SLA + Promise Watch agents</li><li>Staff leaderboard &amp; alert log</li><li>Email support</li></ul>
         <button class="btn" type="button" onclick="closePricing();openAuth('signup')">Start with trial</button></div>
-      <div class="plan"><h4>Growth</h4><div class="price">$1,200 <span>/month</span></div>
+      <div class="plan"><h4>Growth</h4><div class="price">$1,200 <span>USD/month</span></div>
         <ul><li>Everything in Care</li><li>Smart Match + follow-up agent</li><li>Priority support</li><li>Monthly performance review</li></ul>
         <button class="btn" type="button" onclick="closePricing();openAuth('signup')">Start with trial</button></div>
     </div>
-    <p class="authnote">One-time setup: $1,500 (done-for-you onboarding — hum aap ki inventory aur team set kar dete hain). Activation abhi manual hai: trial shuru karein, payment hum aap se personally arrange karenge — shuru karne ke liye card ki zaroorat nahi.</p>
+    <p class="authnote">One-time setup: $1,500 USD (done-for-you onboarding — we set up your inventory and your team). Activation is manual for now: start the trial and we arrange payment with you personally — no card needed to start. Billing is month-to-month; cancel by email any time.</p>
   </div>
 </div>
 
@@ -1532,9 +1587,9 @@ async function saasInit(){
       var ob = document.getElementById('onboardBar');
       if (ob) {
         ob.style.display = '';
-        ob.innerHTML = '<b>Welcome to your workspace!</b> Yeh sirf aap ki dealership ka data hai — ' +
-          'kisi aur ko nazar nahi aata. Shuru karein: <b>1)</b> Vehicles tool se apni pehli gaari add karein, ' +
-          '<b>2)</b> chat me ek test message bhejein, <b>3)</b> apni team ke liye callbacks aur promises set karein.';
+        ob.innerHTML = '<b>Welcome to your workspace!</b> This is only your dealership\u2019s data — ' +
+          'nobody else can see it. Get started: <b>1)</b> add your first vehicle with the Vehicles tool, ' +
+          '<b>2)</b> send a test message in the chat, <b>3)</b> set up callbacks and promises for your team.';
       }
     }
   } catch(e) {
@@ -1553,8 +1608,8 @@ function switchAuth(mode){
   document.getElementById('fOwner').style.display = mode === 'signup' ? '' : 'none';
   document.getElementById('authSubmit').textContent = mode === 'signup' ? 'Create my workspace' : 'Login';
   document.getElementById('authSwitch').innerHTML = mode === 'signup'
-    ? 'Pehle se account hai? <a href="#" onclick="switchAuth(\'login\');return false;">Login</a>'
-    : 'Account nahi hai? <a href="#" onclick="switchAuth(\'signup\');return false;">Free trial shuru karein</a>';
+    ? 'Already have an account? <a href="#" onclick="switchAuth(\'login\');return false;">Login</a>'
+    : 'No account yet? <a href="#" onclick="switchAuth(\'signup\');return false;">Start your free trial</a>';
   document.getElementById('authModal').dataset.mode = mode;
   document.getElementById('authErr').textContent = '';
 }
