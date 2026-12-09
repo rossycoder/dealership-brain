@@ -154,9 +154,11 @@ class MemoryGraph:
         done = [c for c in cbs if c["status"] == "done"]
         on_time = [c for c in done if c.get("done_on_time")]
         overdue_now = [c for c in cbs if c.get("overdue")]
+        # Denominator = done + overdue pending (mirrors app/graph.py).
+        denom = len(done) + len(overdue_now)
         return {"total": total, "done": len(done),
                 "on_time": len(on_time),
-                "compliance_pct": round(100 * len(on_time) / len(done), 1) if done else 100.0,
+                "compliance_pct": round(100 * len(on_time) / denom, 1) if denom else 100.0,
                 "overdue_now": len(overdue_now)}
 
     def add_promise(self, customer_phone, customer_name, staff, promise, deadline_at):

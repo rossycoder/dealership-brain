@@ -238,16 +238,193 @@ def general_agent(graph, phone: str, name: str, message: str, customer: dict | N
                        actions=[])
 
 
+# ---------------------------------------------------------------------------
+# Chat callback capture — "call me back tomorrow at 3pm"
+#
+# Deterministic (regex) on purpose: the drafting path (LLM + heuristic) has
+# no callback capability and honestly REFUSES such requests (diagnosis
+# 2026-12-09, Findings 1+2). A clear callback request is therefore detected
+# BEFORE triage, booked through the same G.add_callback the manual form
+# (POST /api/callbacks) uses, and confirmed in plain words.
+# ---------------------------------------------------------------------------
+
+import re as _re
+from datetime import datetime as _dt, timedelta as _td
+
+_CALLBACK_STRONG_RE = _re.compile(
+    r"\b(call\s+me\s+back|call\s+back|callback|give\s+me\s+a\s+call|ring\s+me\s+back)\b",
+    _re.I)
+_CALLBACK_WEAK_RE = _re.compile(r"\b(call\s+me|ring\s+me)\b", _re.I)
+_CALLBACK_TIME_HINT_RE = _re.compile(
+    r"\b(tomorrow|today|in\s+\d+\s*(?:hours?|hrs?|minutes?|mins?)|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", _re.I)
+_CALLBACK_STAFF = "Usman Tariq"  # same default advisor as CallbackIn (main.py)
+_WEEKDAY_IDX = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+                "friday": 4, "saturday": 5, "sunday": 6}
+
+
+def _parse_clock_time(text: str):
+    """(hour, minute) from 'at 3pm', 'at 3:30 pm', 'at 15:00', else None.
+
+    A bare hour after 'at' with no am/pm reads as PM for 1-11 (dealership
+    callbacks happen in business/evening hours); 12 = noon. An hour WITH
+    minutes ('at 15:00') is read as 24h. Predictable on purpose — the
+    confirmation reply echoes exactly what was parsed.
+    """
+    m = _re.search(r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", text, _re.I)
+    if not m:
+        return None
+    hour = int(m.group(1))
+    minute = int(m.group(2) or 0)
+    mer = (m.group(3) or "").lower()
+    if mer == "am":
+        hour = 0 if hour == 12 else hour
+    elif mer == "pm":
+        hour = 12 if hour == 12 else hour + 12
+    elif m.group(2) is None and 1 <= hour <= 12:
+        hour = 12 if hour == 12 else hour + 12  # bare 'at 5' -> 5 PM
+    if hour > 23 or minute > 59:
+        return None
+    return hour, minute
+
+
+def _parse_callback_when(message: str, now: _dt):
+    """Parse the requested callback time -> (datetime, label | None).
+
+    Supported: 'in 2 hours' / 'in 30 minutes'; 'today|tomorrow [at H[:MM]]';
+    'on Friday [at ...]'; 'at 3pm' (today, tomorrow if already past); a day
+    with no clock time books 10:00 AM that day; NO time at all -> +2h (the
+    manual form's default, CallbackIn.promised_in_hours = 2.0). When the
+    label is None the caller builds it from the datetime.
+    """
+    t = message.lower()
+    m = _re.search(r"\bin\s+(\d+)\s*(hours?|hrs?|minutes?|mins?)\b", t)
+    if m:
+        n = int(m.group(1))
+        is_hours = m.group(2).startswith("h")
+        delta = _td(hours=n) if is_hours else _td(minutes=n)
+        unit = "hour" if is_hours else "minute"
+        return now + delta, f"in {n} {unit}{'s' if n != 1 else ''}"
+    clock = _parse_clock_time(t)
+    hour, minute = clock if clock else (10, 0)
+    base = None
+    weekday_named = False
+    if "tomorrow" in t:
+        base = (now + _td(days=1)).date()
+    elif "today" in t:
+        base = now.date()
+    else:
+        for wname, widx in _WEEKDAY_IDX.items():
+            if _re.search(rf"\b{wname}\b", t):
+                base = (now + _td(days=(widx - now.weekday()) % 7)).date()
+                weekday_named = True
+                break
+    if base is None:
+        if clock is None:
+            return now + _td(hours=2), None
+        base = now.date()
+    when = _dt(base.year, base.month, base.day, hour, minute)
+    if when <= now:
+        when += _td(days=7) if weekday_named else _td(days=1)
+    return when, None
+
+
+def _when_label(when: _dt, now: _dt) -> str:
+    clock = when.strftime("%I:%M %p").lstrip("0")
+    if when.date() == now.date():
+        return f"today at {clock}"
+    if when.date() == (now + _td(days=1)).date():
+        return f"tomorrow at {clock}"
+    return f"on {when.strftime('%A')} at {clock}"
+
+
+def _detect_callback(message: str):
+    """(promised_datetime, when_label) if the message asks for a callback.
+
+    Strong phrases ('call me back', 'call back', 'callback', 'give me a
+    call', 'ring me back') always count. A bare 'call me' counts only with
+    a time expression too — so 'call me Alex' (a name statement) is NOT a
+    callback request. Returns None when it is not a callback request.
+    """
+    if _CALLBACK_STRONG_RE.search(message):
+        now = _dt.now()
+        when, label = _parse_callback_when(message, now)
+        return when, label or _when_label(when, now)
+    if _CALLBACK_WEAK_RE.search(message) and (
+            _parse_clock_time(message.lower())
+            or _CALLBACK_TIME_HINT_RE.search(message)):
+        now = _dt.now()
+        when, label = _parse_callback_when(message, now)
+        return when, label or _when_label(when, now)
+    return None
+
+
+def _callback_topic(message: str) -> str | None:
+    """Short topic from an 'about …' phrase: '…about the SUV, my name is…'
+    -> 'the SUV'. None when the message names no topic."""
+    m = _re.search(r"\babout\s+(.+)", message, _re.I)
+    if not m:
+        return None
+    topic = _re.split(r"[,.;]|\bmy name is\b|\bi am\b|\bi'm\b",
+                      m.group(1), flags=_re.I)[0].strip().rstrip(".")
+    return topic[:60] or None
+
+
 def handle_message(graph, phone: str, name: str, message: str,
                    lang: str = "en") -> dict:
     """Full loop: triage -> specialist -> write memory back to graph."""
     customer = G.find_customer_by_phone(graph, phone)
-    display_name = (customer or {}).get("name") or name or "there"
+
+    # Session-name precedence (diagnosis Finding 3): a name stated in THIS
+    # chat ("my name is Alex") is how the person wants to be addressed now —
+    # it wins over the stored record for this conversation, in display_name
+    # AND in the customer dict the agents see. The stored Customer node is
+    # NOT modified. No stated name -> previous behaviour (stored name).
+    stated_name = llm.extract_name(message)
+    if stated_name:
+        display_name = stated_name
+        if customer:
+            customer = {**customer, "name": stated_name}
+    else:
+        display_name = (customer or {}).get("name") or name or "there"
 
     # Honest memory: "returning" ONLY when this phone has prior conversations.
     # Never claim to remember a brand-new customer (trust-breaking bug fix).
     prior = G.customer_history(graph, phone)
     returning = bool(prior["conversations"])
+
+    # Callback capture BEFORE triage (diagnosis Findings 1+2): book the
+    # callback through the existing machinery and confirm it. This path is
+    # deterministic — the drafting agents cannot refuse it.
+    detected = _detect_callback(message)
+    if detected:
+        when_dt, when_label = detected
+        topic = _callback_topic(message)
+        cb_id = G.add_callback(graph, phone, display_name, _CALLBACK_STAFF,
+                               topic or "Callback requested in chat",
+                               int(when_dt.timestamp() * 1000))
+        if lang == "ur":
+            reply = (f"Pakka {display_name}, hum aap ko {when_label} call back "
+                     f"karenge" + (f" — {topic} ke baray me" if topic else "")
+                     + f". Aap ki callback request note ho gayi hai ({cb_id}).")
+        else:
+            reply = (f"Confirmed, {display_name}! We'll call you back "
+                     f"{when_label}" + (f" about {topic}" if topic else "")
+                     + f". Your callback is logged ({cb_id}).")
+        G.record_conversation(graph, phone, display_name,
+                              summary=message[:140], intent="callback")
+        return {
+            "intent": "callback",
+            "triage_provider": "heuristic",
+            "agent": "callback",
+            "reply": reply,
+            "llm_provider": "heuristic",
+            "context_used": {"callback_id": cb_id,
+                             "promised_at": when_dt.isoformat()},
+            "actions_taken": [f"created callback {cb_id} due {when_label}"],
+            "returning_customer": returning,
+            "lang": lang,
+        }
 
     intent, triage_provider = triage(message)
 
