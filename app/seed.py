@@ -4,6 +4,10 @@ IMPORTANT: Every node below is FICTIONAL demo data for the hackathon demo.
 Dealership name "Velocity Motors", all customers, vehicles, tickets and
 policies are invented for demonstration. The UI labels this clearly.
 Run:  python -m app.seed
+
+Velocity Motors is a fictional US dealership (Eastern time): prices are
+USD, mileage is in miles, and seeded deadlines are sane business times in
+America/New_York. This mirrors MemoryGraph._seed in app/memory_graph.py.
 """
 from app.graph import get_graph, ensure_schema, wipe_graph
 
@@ -27,123 +31,130 @@ def seed():
     wipe_graph(graph)
     ensure_schema(graph)
 
+    from app import timeutil
+    ET = timeutil.tz_for("America/New_York")
+    biz = lambda d, h, m=0: timeutil.biz_ms(ET, d, h, m)  # noqa: E731
+
     # --- Staff ---
     graph.query("""
-        CREATE (:Staff {name:'Sara Khan', role:'sales_manager'}),
-               (:Staff {name:'Bilal Ahmed', role:'sales_agent'}),
-               (:Staff {name:'Usman Tariq', role:'service_advisor'})
+        CREATE (:Staff {name:'Sarah Mitchell', role:'sales_manager'}),
+               (:Staff {name:'Jake Turner', role:'sales_agent'}),
+               (:Staff {name:'Ryan Brooks', role:'service_advisor'})
     """)
 
     # --- Policies (Company Brain knowledge) ---
     graph.query("""
-        CREATE (:Policy {topic:'warranty', content:'All new vehicles include a 3-year / 60,000 km warranty. Extended warranty available up to 5 years.'}),
+        CREATE (:Policy {topic:'warranty', content:'All vehicles include a 3-year / 36,000-mile powertrain warranty. Extended warranty available up to 5 years.'}),
                (:Policy {topic:'return', content:'7-day exchange policy on certified pre-owned vehicles, no questions asked.'}),
-               (:Policy {topic:'financing', content:'In-house financing available: 20% down payment, up to 5-year terms, approval within 2 hours.'}),
-               (:Policy {topic:'test_drive', content:'Test drives are free and take 30 minutes. Bring your driving license.'})
+               (:Policy {topic:'financing', content:'In-house financing available: 20% down payment, up to 72-month terms, approval within 2 hours.'}),
+               (:Policy {topic:'test_drive', content:'Test drives are free and take 30 minutes. Bring your driver license.'})
     """)
 
-    # --- Vehicles (fictional inventory) ---
+    # --- Vehicles (fictional inventory, USD / miles / title status) ---
     graph.query("""
-        CREATE (:Vehicle {stock_no:'VM-101', make:'Toyota', model:'Corolla', year:2023, price:2850000, status:'available', colour:'white', body_type:'sedan'}),
-               (:Vehicle {stock_no:'VM-102', make:'Honda', model:'Civic', year:2024, price:4200000, status:'available', colour:'red', body_type:'sedan'}),
-               (:Vehicle {stock_no:'VM-103', make:'Kia', model:'Sportage', year:2023, price:4950000, status:'available', colour:'black', body_type:'suv'}),
-               (:Vehicle {stock_no:'VM-104', make:'Suzuki', model:'Swift', year:2022, price:1950000, status:'available', colour:'silver', body_type:'hatchback'}),
-               (:Vehicle {stock_no:'VM-105', make:'Toyota', model:'Fortuner', year:2024, price:8900000, status:'available', colour:'black', body_type:'suv'}),
-               (:Vehicle {stock_no:'VM-106', make:'Honda', model:'City', year:2021, price:2400000, status:'sold', colour:'grey', body_type:'sedan'}),
-               (:Vehicle {stock_no:'VM-107', make:'Hyundai', model:'Tucson', year:2023, price:4800000, status:'available', colour:'white', body_type:'suv'}),
-               (:Vehicle {stock_no:'VM-108', make:'Toyota', model:'Yaris', year:2022, price:2300000, status:'available', colour:'blue', body_type:'sedan'})
+        CREATE (:Vehicle {stock_no:'VM-101', make:'Toyota', model:'RAV4', year:2021, price:26500, status:'available', colour:'black', body_type:'suv', mileage:58200, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-102', make:'Honda', model:'Civic', year:2022, price:21900, status:'available', colour:'red', body_type:'sedan', mileage:34100, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-103', make:'Kia', model:'Sportage', year:2021, price:24900, status:'available', colour:'black', body_type:'suv', mileage:62400, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-104', make:'Hyundai', model:'Tucson', year:2020, price:22700, status:'available', colour:'white', body_type:'suv', mileage:71900, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-105', make:'Ford', model:'F-150', year:2022, price:41900, status:'available', colour:'silver', body_type:'pickup', mileage:48300, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-106', make:'Honda', model:'Accord', year:2019, price:18900, status:'sold', colour:'grey', body_type:'sedan', mileage:88400, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-107', make:'Honda', model:'CR-V', year:2022, price:29800, status:'available', colour:'blue', body_type:'suv', mileage:41300, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-108', make:'Toyota', model:'Corolla', year:2023, price:20500, status:'available', colour:'white', body_type:'sedan', mileage:21900, title_status:'clean'}),
+               (:Vehicle {stock_no:'VM-109', make:'Jeep', model:'Wrangler', year:2020, price:27900, status:'available', colour:'green', body_type:'suv', mileage:95600, title_status:'rebuilt'}),
+               (:Vehicle {stock_no:'VM-110', make:'Nissan', model:'Rogue', year:2023, price:31500, status:'available', colour:'silver', body_type:'suv', mileage:28700, title_status:'clean'})
     """)
 
     # --- Customers (fictional) ---
     graph.query("""
-        CREATE (:Customer {name:'Ahmed Raza', phone:'+923001111111', budget:3000000, segment:'mid'}),
-               (:Customer {name:'Fatima Noor', phone:'+923002222222', budget:5000000, segment:'premium'}),
-               (:Customer {name:'Danish Ali', phone:'+923003333333', budget:2000000, segment:'budget'}),
-               (:Customer {name:'Ayesha Malik', phone:'+923004444444', budget:9000000, segment:'premium'}),
-               (:Customer {name:'Hassan Sheikh', phone:'+923005555555', budget:2500000, segment:'mid'})
+        CREATE (:Customer {name:'John Miller', phone:'+16145550111', budget:30000, segment:'mid'}),
+               (:Customer {name:'Sarah Johnson', phone:'+12125550143', budget:45000, segment:'premium'}),
+               (:Customer {name:'Mike Davis', phone:'+13125550176', budget:22000, segment:'budget'}),
+               (:Customer {name:'Emily Carter', phone:'+14155550198', budget:65000, segment:'premium'}),
+               (:Customer {name:'David Thompson', phone:'+12145550120', budget:28000, segment:'mid'})
     """)
 
     # --- Relationships: interests, ownership, history ---
     graph.query("""
-        MATCH (c:Customer {phone:'+923001111111'}), (v:Vehicle {stock_no:'VM-101'})
+        MATCH (c:Customer {phone:'+16145550111'}), (v:Vehicle {stock_no:'VM-101'})
         CREATE (c)-[:INTERESTED_IN]->(v)
         """)
     graph.query("""
-        MATCH (c:Customer {phone:'+923002222222'}), (v1:Vehicle {stock_no:'VM-103'}), (v2:Vehicle {stock_no:'VM-107'})
+        MATCH (c:Customer {phone:'+12125550143'}), (v1:Vehicle {stock_no:'VM-103'}), (v2:Vehicle {stock_no:'VM-107'})
         CREATE (c)-[:VIEWED]->(v1), (c)-[:VIEWED]->(v2)
         """)
     graph.query("""
-        MATCH (c:Customer {phone:'+923004444444'}), (v:Vehicle {stock_no:'VM-106'})
+        MATCH (c:Customer {phone:'+14155550198'}), (v:Vehicle {stock_no:'VM-106'})
         CREATE (c)-[:OWNS]->(v)
         """)
 
     # --- Past conversations (memory across sessions) ---
     graph.query("""
-        MATCH (c:Customer {phone:'+923001111111'})
-        CREATE (conv:Conversation {timestamp: 1728500000000, summary:'Asked about Corolla financing options', intent:'sales'})
+        MATCH (c:Customer {phone:'+16145550111'})
+        CREATE (conv:Conversation {timestamp: $ts, summary:'Asked about RAV4 financing options', intent:'sales'})
         CREATE (c)-[:HAD]->(conv)
-        """)
+        """, params={"ts": biz(-3, 10, 15)})
     graph.query("""
-        MATCH (c:Customer {phone:'+923004444444'})
-        CREATE (conv:Conversation {timestamp: 1728500001000, summary:'Complained about delayed service appointment', intent:'service'})
+        MATCH (c:Customer {phone:'+14155550198'})
+        CREATE (conv:Conversation {timestamp: $ts, summary:'Complained about delayed service appointment', intent:'service'})
         CREATE (c)-[:HAD]->(conv)
-        """)
+        """, params={"ts": biz(-2, 15, 45)})
 
     # --- Tickets (one high-priority open -> churn-risk demo) ---
     graph.query("""
-        MATCH (c:Customer {phone:'+923004444444'})
-        CREATE (t:Ticket {id:'T-9001', issue:'Service appointment delayed twice', status:'open', priority:'high', stage:'diagnosing', created: 1728500002000})
+        MATCH (c:Customer {phone:'+14155550198'})
+        CREATE (t:Ticket {id:'T-9001', issue:'Service appointment delayed twice', status:'open', priority:'high', stage:'diagnosing', created: $ts})
         CREATE (c)-[:REPORTED]->(t)
-        """)
+        """, params={"ts": biz(-2, 16, 0)})
     graph.query("""
-        MATCH (c:Customer {phone:'+923003333333'})
-        CREATE (t:Ticket {id:'T-9002', issue:'Scratch on delivered Swift bumper', status:'open', priority:'normal', stage:'received', created: 1728500003000})
+        MATCH (c:Customer {phone:'+13125550176'})
+        CREATE (t:Ticket {id:'T-9002', issue:'Scratch on delivered Corolla bumper', status:'open', priority:'normal', stage:'received', created: $ts})
         CREATE (c)-[:REPORTED]->(t)
-        """)
+        """, params={"ts": biz(-1, 11, 30)})
 
     # --- Callback promises (FICTIONAL): "nobody returns my calls" ---
     import time as _t
     _now = int(_t.time() * 1000)
-    _H = 3600 * 1000
+    now_et = timeutil.now_in(ET)
+    cb2_due = biz(0, 16, 30) if now_et.hour < 16 else biz(1, 10, 0)
     graph.query("""
-        CREATE (:Callback {id:'CB-1', customer_phone:'+923001111111', customer_name:'Ahmed Raza',
-                           staff:'Usman Tariq', topic:'Service appointment confirmation',
+        CREATE (:Callback {id:'CB-1', customer_phone:'+16145550111', customer_name:'John Miller',
+                           staff:'Ryan Brooks', topic:'Service appointment confirmation',
                            promised_at: $p1, created_at: $c1, status:'pending'}),
-               (:Callback {id:'CB-2', customer_phone:'+923002222222', customer_name:'Fatima Noor',
-                           staff:'Bilal Ahmed', topic:'Test drive follow-up (Sportage)',
+               (:Callback {id:'CB-2', customer_phone:'+12125550143', customer_name:'Sarah Johnson',
+                           staff:'Jake Turner', topic:'Test drive follow-up (Sportage)',
                            promised_at: $p2, created_at: $c2, status:'pending'}),
-               (:Callback {id:'CB-3', customer_phone:'+923003333333', customer_name:'Danish Ali',
-                           staff:'Usman Tariq', topic:'Warranty claim update',
+               (:Callback {id:'CB-3', customer_phone:'+13125550176', customer_name:'Mike Davis',
+                           staff:'Ryan Brooks', topic:'Warranty claim update',
                            promised_at: $p3, created_at: $c3, status:'done',
                            done_at: $d3, done_on_time: true})
-        """, params={"p1": _now - 2 * _H, "c1": _now - 5 * _H,
-                     "p2": _now + 3 * _H, "c2": _now - 1 * _H,
-                     "p3": _now - 26 * _H, "c3": _now - 30 * _H, "d3": _now - 25 * _H})
+        """, params={"p1": biz(-1, 16, 0), "c1": biz(-1, 9, 30),
+                     "p2": cb2_due, "c2": _now - 3600 * 1000,
+                     "p3": biz(-2, 14, 0), "c3": biz(-3, 10, 0), "d3": biz(-2, 13, 40)})
 
-    # --- Staff promises (FICTIONAL): "promised a spare key, 24 days..." ---
-    _D = 24 * _H
+    # --- Staff promises (FICTIONAL): "promised a spare key, still waiting" ---
     graph.query("""
-        CREATE (:Promise {id:'PR-1', customer_phone:'+923004444444', customer_name:'Ayesha Malik',
-                          staff:'Bilal Ahmed', promise:'Spare key will be couriered to customer',
-                          deadline_at: $d1, created_at: $c1, status:'pending'}),
-               (:Promise {id:'PR-2', customer_phone:'+923003333333', customer_name:'Danish Ali',
-                          staff:'Usman Tariq', promise:'Bumper scratch repair completed by Friday',
-                          deadline_at: $d2, created_at: $c2, status:'pending'})
-        """, params={"d1": _now - 5 * _D, "c1": _now - 10 * _D,
-                     "d2": _now + 2 * _D, "c2": _now - 1 * _D})
+        CREATE (:Promise {id:'PR-1', customer_phone:'+14155550198', customer_name:'Emily Carter',
+                          staff:'Jake Turner', promise:'Spare key will be shipped to customer',
+                          deadline_at: $d1, created_at: $c1, status:'pending',
+                          source:'staff', callback_id:''}),
+               (:Promise {id:'PR-2', customer_phone:'+13125550176', customer_name:'Mike Davis',
+                          staff:'Ryan Brooks', promise:'Bumper scratch repair completed by Friday',
+                          deadline_at: $d2, created_at: $c2, status:'pending',
+                          source:'staff', callback_id:''})
+        """, params={"d1": biz(-5, 17, 0), "c1": biz(-10, 10, 0),
+                     "d2": biz(2, 17, 0), "c2": biz(-1, 11, 0)})
 
     # --- Service history (FICTIONAL): days since last service per vehicle ---
-    import time as _t2
-    _now2 = int(_t2.time() * 1000)
-    _D2 = 24 * 3600 * 1000
+    _D = 24 * 3600 * 1000
     _svc = {"VM-101": 165, "VM-102": 40, "VM-103": 90, "VM-104": 20,
-            "VM-105": 60, "VM-106": 210, "VM-107": 120, "VM-108": 10}
+            "VM-105": 60, "VM-106": 210, "VM-107": 120, "VM-108": 10,
+            "VM-109": 75, "VM-110": 30}
     graph.query("""
         UNWIND keys($svc) AS sn
         MATCH (v:Vehicle {stock_no: sn})
         SET v.last_service_date = $now - $svc[sn] * $day,
-            v.service_interval_km = 5000
-        """, params={"svc": _svc, "now": _now2, "day": _D2})
+            v.service_interval_miles = 5000
+        """, params={"svc": _svc, "now": _now, "day": _D})
 
     # --- verify ---
     res = graph.query("MATCH (n) RETURN labels(n)[0] AS label, count(n) AS c ORDER BY label")
@@ -158,10 +169,10 @@ def seed_workspace(graph, mode, dealer_name, owner_name):
     adds its own data. (The fictional dataset lives only in seed(), demo-only.)
     """
     policies = [
-        ("warranty", "All new vehicles include a 3-year / 60,000 km warranty. Extended warranty available up to 5 years."),
+        ("warranty", "All vehicles include a 3-year / 36,000-mile powertrain warranty. Extended warranty available up to 5 years."),
         ("return", "7-day exchange policy on certified pre-owned vehicles, no questions asked."),
-        ("financing", "In-house financing available: 20% down payment, up to 5-year terms, approval within 2 hours."),
-        ("test_drive", "Test drives are free and take 30 minutes. Bring your driving license."),
+        ("financing", "In-house financing available: 20% down payment, up to 72-month terms, approval within 2 hours."),
+        ("test_drive", "Test drives are free and take 30 minutes. Bring your driver license."),
     ]
     if mode == "memory":
         graph._add_node("Staff", {"name": owner_name or "Owner", "role": "owner"})

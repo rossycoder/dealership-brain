@@ -10,7 +10,7 @@ Endpoints:
   POST /api/seed                -> reseed fictional demo data
   GET  /api/status             -> db mode, llm provider (honest capabilities)
 
-All data is FICTIONAL demo data (see app/seed.py). UI says so.
+All demo data is FICTIONAL. The UI says so.
 """
 import os
 import time
@@ -27,6 +27,7 @@ from app import graph as G
 from app import accounts
 from app import agents
 from app import llm
+from app import timeutil
 
 app = FastAPI(title="Dealership Brain — Graph Hacks prep")
 
@@ -83,17 +84,19 @@ class ChatIn(BaseModel):
 class CallbackIn(BaseModel):
     customer_phone: str
     customer_name: str = ""
-    staff: str = "Usman Tariq"
+    staff: str = "Ryan Brooks"
     topic: str = ""
     promised_in_hours: float = 2.0  # demo-friendly: hours from now (can be negative for overdue demo)
+    promised_local: str = ""  # optional 'YYYY-MM-DDTHH:MM' in the workspace timezone
 
 
 class PromiseIn(BaseModel):
     customer_phone: str
     customer_name: str = ""
-    staff: str = "Bilal Ahmed"
+    staff: str = "Jake Turner"
     promise: str = ""
     deadline_in_days: float = 3.0
+    deadline_local: str = ""  # optional 'YYYY-MM-DDTHH:MM' in the workspace timezone (time-of-day deadlines)
 
 
 @app.on_event("startup")
@@ -128,6 +131,7 @@ def status():
         "falkordb_mode": mode,  # embedded | external | memory (fallback)
         "graph": G.GRAPH_NAME,
         "workspace": _tenant_var.get(),
+        "timezone": accounts.workspace_timezone(_tenant_var.get()),
         "saas": {
             "tenancy": True,
             "persistence": accounts.persistence_mode(),
@@ -135,7 +139,7 @@ def status():
         },
         "llm_provider": llm.provider_name(),
         "demo_data": True,
-        "demo_data_note": "All customers, vehicles, tickets are FICTIONAL (app/seed.py).",
+        "demo_data_note": "All customers, vehicles, tickets are FICTIONAL demo data.",
     }
     if mode == "memory":
         out["note"] = "In-memory graph fallback (redislite unavailable on this host). Same data model, demo fully functional."
@@ -163,6 +167,11 @@ def _dealer_brand():
     return (ws or {}).get("name") or "Velocity Motors"
 
 
+def _ws_tz():
+    """The current workspace's timezone (demo: America/New_York)."""
+    return timeutil.tz_for(accounts.workspace_timezone(_current_slug()))
+
+
 @app.post("/api/chat")
 def chat(body: ChatIn):
     graph = _need_graph()
@@ -171,7 +180,8 @@ def chat(body: ChatIn):
         lang = "en"
     result = agents.handle_message(graph, body.phone.strip(),
                                    body.name.strip(), body.message.strip(),
-                                   lang=lang)
+                                   lang=lang,
+                                   timezone=accounts.workspace_timezone(_current_slug()))
     return JSONResponse(result)
 
 
@@ -209,6 +219,7 @@ class SignupIn(BaseModel):
     owner_name: str = ""
     email: str
     password: str
+    timezone: str = ""  # IANA name; defaults to America/New_York
 
 
 class LoginIn(BaseModel):
@@ -224,7 +235,8 @@ def _bearer(request: Request):
 @app.post("/api/auth/signup")
 def signup(body: SignupIn):
     res, err = accounts.create_account(body.owner_name, body.email,
-                                       body.password, body.dealership_name)
+                                       body.password, body.dealership_name,
+                                       timezone=body.timezone or None)
     if err:
         code = 409 if "already exists" in err else 400
         return JSONResponse({"ok": False, "error": err}, status_code=code)
@@ -278,7 +290,8 @@ def workspace_info():
         counts = {}
     if slug == "demo":
         ws = {"slug": "demo", "name": "Velocity Motors (Demo)",
-              "plan": "demo", "trial_days_left": None}
+              "plan": "demo", "trial_days_left": None,
+              "timezone": timeutil.DEFAULT_TIMEZONE}
     else:
         ws = accounts.workspace_for_slug(slug) or {"slug": slug, "name": slug,
                                                     "plan": "trial"}
@@ -298,17 +311,23 @@ def workspace_info():
 def create_callback(body: CallbackIn):
     import time
     graph = _need_graph()
-    promised_at = int(time.time() * 1000 + body.promised_in_hours * 3600 * 1000)
+    local_dt = timeutil.parse_local(body.promised_local, _ws_tz())
+    if local_dt is not None:
+        promised_at = timeutil.to_ms(local_dt)
+    else:
+        promised_at = int(time.time() * 1000 + body.promised_in_hours * 3600 * 1000)
     cb_id = G.add_callback(graph, body.customer_phone.strip(),
                            body.customer_name.strip() or body.customer_phone.strip(),
                            body.staff.strip(), body.topic.strip(), promised_at)
-    return {"ok": True, "id": cb_id}
+    return {"ok": True, "id": cb_id,
+            "promised_at_local": timeutil.fmt_ms(promised_at, _ws_tz()),
+            "timezone": str(_ws_tz())}
 
 
 @app.get("/api/callbacks")
 def get_callbacks():
     graph = _need_graph()
-    return {"callbacks": G.list_callbacks(graph)}
+    return {"callbacks": G.list_callbacks(graph), "timezone": str(_ws_tz())}
 
 
 @app.post("/api/callbacks/{cb_id}/done")
@@ -334,17 +353,26 @@ def get_callback_stats():
 def create_promise(body: PromiseIn):
     import time
     graph = _need_graph()
-    deadline_at = int(time.time() * 1000 + body.deadline_in_days * 24 * 3600 * 1000)
+    # Time-of-day deadlines: 'deadline_local' is read in the workspace
+    # timezone; 'deadline_in_days' stays as the simple fallback.
+    local_dt = timeutil.parse_local(body.deadline_local, _ws_tz())
+    if local_dt is not None:
+        deadline_at = timeutil.to_ms(local_dt)
+    else:
+        deadline_at = int(time.time() * 1000 + body.deadline_in_days * 24 * 3600 * 1000)
     pr_id = G.add_promise(graph, body.customer_phone.strip(),
                           body.customer_name.strip() or body.customer_phone.strip(),
-                          body.staff.strip(), body.promise.strip(), deadline_at)
-    return {"ok": True, "id": pr_id}
+                          body.staff.strip(), body.promise.strip(), deadline_at,
+                          source="staff")
+    return {"ok": True, "id": pr_id,
+            "deadline_at_local": timeutil.fmt_ms(deadline_at, _ws_tz()),
+            "timezone": str(_ws_tz())}
 
 
 @app.get("/api/promises")
 def get_promises():
     graph = _need_graph()
-    return {"promises": G.list_promises(graph)}
+    return {"promises": G.list_promises(graph), "timezone": str(_ws_tz())}
 
 
 @app.post("/api/promises/{pr_id}/done")
@@ -373,7 +401,7 @@ def run_promise_watch():
     escalate overdue promises (webhook when configured), record every step
     in the Alert Log. One reminder/escalation per promise — never duplicates."""
     graph = _need_graph()
-    return JSONResponse(agents.promise_watch(graph, dry_run=False))
+    return JSONResponse(agents.promise_watch(graph, dry_run=False, tz=_ws_tz()))
 
 
 # ---------------------------------------------------------------------------
@@ -417,6 +445,8 @@ class VehicleIn(BaseModel):
     price: float = 0
     colour: str = ""
     body_type: str = ""
+    mileage: int = 0
+    title_status: str = "clean"
 
 
 class SmartMatchIn(BaseModel):
@@ -437,7 +467,9 @@ def add_vehicle(body: VehicleIn):
         return JSONResponse({"ok": False, "error": "stock_no required"}, status_code=400)
     G.add_vehicle(graph, stock_no, body.make.strip(), body.model.strip(),
                   body.year, body.price, body.colour.strip(),
-                  body.body_type.strip() or "sedan")
+                  body.body_type.strip() or "sedan",
+                  mileage=body.mileage,
+                  title_status=body.title_status.strip() or "clean")
     return {"ok": True, "stock_no": stock_no}
 
 
@@ -455,10 +487,12 @@ def _draft_followup(name, phone, vehicle, reasons, provider_label_out=None, dead
     """
     v_desc = f"{vehicle.get('year')} {vehicle.get('make')} {vehicle.get('model')}"
     price = vehicle.get("price") or 0
+    miles = vehicle.get("mileage") or 0
     brand = _dealer_brand()
     template = (
-        f"Hi {name}! A new {v_desc} ({vehicle.get('colour')}) just arrived at "
-        f"PKR {price:,.0f} — it matches your interest and budget. "
+        f"Hi {name}! A {v_desc} ({vehicle.get('colour')}, {miles:,} miles, "
+        f"{vehicle.get('title_status') or 'clean'} title) just arrived at "
+        f"${price:,.0f} — it matches your interest and budget. "
         f"Want a free 30-minute test drive this week? — {brand}"
     )
     try:
@@ -471,7 +505,8 @@ def _draft_followup(name, phone, vehicle, reasons, provider_label_out=None, dead
                       f"No invented prices. Sign off as '— {brand}'.")
             user = (f"Customer: {name} ({phone}). Reasons this car fits: "
                     f"{'; '.join(reasons)}. Vehicle: {v_desc}, colour {vehicle.get('colour')}, "
-                    f"body {vehicle.get('body_type')}, price PKR {price:,.0f}.")
+                    f"body {vehicle.get('body_type')}, price ${price:,.0f}, "
+                    f"mileage {miles:,} miles, title {vehicle.get('title_status') or 'clean'}.")
             text, label = free_llm.chat(system, user, max_tokens=200, temperature=0.5)
             if text and text.strip():
                 return text.strip(), label
@@ -513,14 +548,16 @@ class TradeInIn(BaseModel):
     make: str = ""
     model: str = ""
     year: int = 2020
-    mileage_km: int = 60000
+    mileage_miles: int = 0
+    mileage_km: int = 0  # legacy alias, read as miles when mileage_miles is 0
     condition: str = "good"  # excellent | good | fair | poor
 
 
 @app.post("/api/tradein/valuate")
 def tradein_valuate(body: TradeInIn):
+    miles = body.mileage_miles or body.mileage_km
     return JSONResponse(G.valuate_tradein(body.make, body.model, body.year,
-                                          body.mileage_km, body.condition))
+                                          miles, body.condition))
 
 
 # ---------------------------------------------------------------------------
@@ -563,10 +600,10 @@ def testdrive_list():
 # ---------------------------------------------------------------------------
 
 class FinanceIn(BaseModel):
-    price: float = 3000000
-    down_payment: float = 600000
-    months: int = 36
-    annual_rate_pct: float = 22.0
+    price: float = 28000
+    down_payment: float = 5600
+    months: int = 60
+    annual_rate_pct: float = 8.9
 
 
 @app.post("/api/finance/quote")
@@ -605,7 +642,7 @@ def customer_memory(phone: str):
 @app.post("/api/promises/{pr_id}/alert")
 def promise_alert(pr_id: str):
     graph = _need_graph()
-    res = G.send_promise_alert(graph, pr_id)
+    res = G.send_promise_alert(graph, pr_id, tz=_ws_tz())
     if not res.get("ok"):
         return JSONResponse(res, status_code=404 if "not found" in str(res.get("error", "")) else 502)
     return JSONResponse(res)
@@ -614,7 +651,7 @@ def promise_alert(pr_id: str):
 @app.post("/api/callbacks/{cb_id}/alert")
 def callback_alert(cb_id: str):
     graph = _need_graph()
-    res = G.send_callback_alert(graph, cb_id)
+    res = G.send_callback_alert(graph, cb_id, tz=_ws_tz())
     if not res.get("ok"):
         return JSONResponse(res, status_code=404 if "not found" in str(res.get("error", "")) else 502)
     return JSONResponse(res)

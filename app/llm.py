@@ -65,6 +65,17 @@ def heuristic_intent(text: str) -> str:
     return "general"
 
 
+def _veh_line(v: dict) -> str:
+    """One inventory line: USD price, mileage in miles, title status."""
+    bits = [f"{v.get('colour','')}, {v.get('body_type','')}"]
+    if v.get("mileage") is not None:
+        bits.append(f"{v['mileage']:,} miles")
+    if v.get("title_status"):
+        bits.append(f"{v['title_status']} title")
+    return (f"- {v['year']} {v['make']} {v['model']} ({', '.join(bits)}) "
+            f"at ${v['price']:,} ({v['stock_no']})")
+
+
 def heuristic_reply(intent: str, context: dict) -> str:
     """Build a reply from graph context. Clearly heuristic."""
     name = context.get("customer", {}).get("name") or "there"
@@ -84,15 +95,15 @@ def heuristic_reply(intent: str, context: dict) -> str:
         if no_match:
             parts.append(
                 f"We don't currently have a {no_match['desc']} within your budget of "
-                f"PKR {no_match['budget']:,}.")
+                f"${no_match['budget']:,}.")
             alts = context.get("alternatives") or []
             if alts:
-                alt_lines = [f"- {v['year']} {v['make']} {v['model']} ({v.get('colour','')}, {v.get('body_type','')}) at PKR {v['price']:,} ({v['stock_no']})" for v in alts]
-                parts.append("Closest alternatives (a different body type, still within budget):\n" + "\n".join(alt_lines))
+                alt_lines = [_veh_line(v) for v in alts]
+                parts.append("Closest alternatives (they don't match all your filters, but they're within budget):\n" + "\n".join(alt_lines))
             else:
                 parts.append("Want me to notify you when one arrives?")
         elif vehicles:
-            lines = [f"- {v['year']} {v['make']} {v['model']} ({v.get('colour','')}, {v.get('body_type','')}) at PKR {v['price']:,} ({v['stock_no']})" for v in vehicles[:4]]
+            lines = [_veh_line(v) for v in vehicles[:4]]
             parts.append("Based on your budget, these are available:\n" + "\n".join(lines))
             parts.append("Want to book a free 30-minute test drive for any of these?")
         else:
@@ -148,17 +159,21 @@ def draft_reply(intent: str, context: dict, lang: str = "en") -> tuple[str, str]
             alts = context.get("alternatives") or []
             filter_rule = (
                 f" FILTER RULE: no vehicles match the requested filters ({no_match['desc']}) "
-                f"within budget PKR {no_match['budget']:,}. Say so honestly FIRST. "
+                f"within budget ${no_match['budget']:,}. Say so honestly FIRST. "
             )
             if alts:
-                alt_lines = ", ".join(
-                    f"{v['year']} {v['make']} {v['model']} ({v.get('body_type','')}) at PKR {v['price']:,}"
-                    for v in alts)
+                alt_lines = "; ".join(_veh_line(v).lstrip("- ") for v in alts)
                 filter_rule += (
                     "Then list these closest alternatives, explicitly labeled as "
                     f"alternatives (they do not match the requested filters): {alt_lines}.")
             else:
                 filter_rule += "Do NOT list unrelated vehicles."
+        vehicle_rule = (
+            " VEHICLE RULE: all prices are USD — write them like $24,900. "
+            "For every vehicle you mention, include its price in USD, its "
+            "mileage in miles, and its title status (clean/rebuilt) from the "
+            "context. Never use PKR or any other currency."
+        )
         lang_rule = (
             " LANGUAGE RULE: reply ENTIRELY in Roman Urdu (Urdu written in Latin "
             "script, e.g. 'Assalam-o-Alaikum! Aap kaise hain?'). Never use English "
@@ -169,7 +184,7 @@ def draft_reply(intent: str, context: dict, lang: str = "en") -> tuple[str, str]
             "You are a helpful car dealership assistant. Answer concisely using ONLY "
             "the provided context (customer history, vehicles, policies). "
             "If context is missing, say so honestly. Never invent prices or policies. "
-            + memory_rule + filter_rule + lang_rule
+            + memory_rule + filter_rule + vehicle_rule + lang_rule
         )
         user = f"Intent: {intent}\nContext: {context}\nCustomer message: {context.get('message','')}"
         llm_text, label = _llm_chat(system, user)
@@ -198,15 +213,15 @@ def heuristic_reply_ur(intent: str, context: dict) -> str:
         if no_match:
             parts.append(
                 f"Maazrat — abhi hamare paas {no_match['desc']} aapke budget "
-                f"PKR {no_match['budget']:,} ke andar available nahi hai.")
+                f"${no_match['budget']:,} ke andar available nahi hai.")
             alts = context.get("alternatives") or []
             if alts:
-                alt_lines = [f"- {v['year']} {v['make']} {v['model']} ({v.get('colour','')}, {v.get('body_type','')}) — PKR {v['price']:,} ({v['stock_no']})" for v in alts]
-                parts.append("Kareebi alternatives (body type alag hai, budget ke andar hain):\n" + "\n".join(alt_lines))
+                alt_lines = [_veh_line(v) for v in alts]
+                parts.append("Kareebi alternatives (filters mukammal match nahi, lekin budget ke andar hain):\n" + "\n".join(alt_lines))
             else:
                 parts.append("Kya aap chahein ke jese hi aisi gari aaye me aapko inform kar dun?")
         elif vehicles:
-            lines = [f"- {v['year']} {v['make']} {v['model']} ({v.get('colour','')}, {v.get('body_type','')}) — PKR {v['price']:,} ({v['stock_no']})" for v in vehicles[:4]]
+            lines = [_veh_line(v) for v in vehicles[:4]]
             parts.append("Aapke budget ke hisaab se ye gariyan available hain:\n" + "\n".join(lines))
             parts.append("Kya in me se kisi ka FREE 30-minute test drive book kar dun?")
         else:

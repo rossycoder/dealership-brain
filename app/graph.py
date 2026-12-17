@@ -280,9 +280,12 @@ def customer_history(graph, phone, limit=5):
     return {"conversations": convs, "tickets": tickets}
 
 
-def vehicles_in_budget(graph, budget, limit=5, body_type=None, colour=None):
+def vehicles_in_budget(graph, budget, limit=5, body_type=None, colour=None,
+                       max_mileage=None, title_status=None):
     if _is_memory(graph):
-        return graph.vehicles_in_budget(budget, limit, body_type=body_type, colour=colour)
+        return graph.vehicles_in_budget(budget, limit, body_type=body_type,
+                                        colour=colour, max_mileage=max_mileage,
+                                        title_status=title_status)
     clauses = ["v.price <= $budget", "v.status = 'available'"]
     params = {"budget": budget, "limit": limit}
     if body_type:
@@ -291,18 +294,25 @@ def vehicles_in_budget(graph, budget, limit=5, body_type=None, colour=None):
     if colour:
         clauses.append("toLower(v.colour) = toLower($colour)")
         params["colour"] = colour
+    if max_mileage:
+        clauses.append("v.mileage <= $max_mileage")
+        params["max_mileage"] = int(max_mileage)
+    if title_status:
+        clauses.append("toLower(v.title_status) = toLower($title_status)")
+        params["title_status"] = title_status
     res = graph.query(
         f"""
         MATCH (v:Vehicle)
         WHERE {" AND ".join(clauses)}
-        RETURN v.stock_no, v.make, v.model, v.year, v.price, v.colour, v.body_type
+        RETURN v.stock_no, v.make, v.model, v.year, v.price, v.colour,
+               v.body_type, v.mileage, v.title_status
         ORDER BY v.price DESC LIMIT $limit
         """,
         params=params,
     )
     return [
         {"stock_no": r[0], "make": r[1], "model": r[2], "year": r[3], "price": r[4],
-         "colour": r[5], "body_type": r[6]}
+         "colour": r[5], "body_type": r[6], "mileage": r[7], "title_status": r[8]}
         for r in res.result_set
     ]
 
@@ -460,17 +470,21 @@ def callback_stats(graph):
             "overdue_now": len(overdue_now)}
 
 
-def add_promise(graph, customer_phone, customer_name, staff, promise, deadline_at):
+def add_promise(graph, customer_phone, customer_name, staff, promise, deadline_at,
+                source=None, callback_id=None):
     if _is_memory(graph):
-        return graph.add_promise(customer_phone, customer_name, staff, promise, deadline_at)
+        return graph.add_promise(customer_phone, customer_name, staff, promise,
+                                 deadline_at, source=source, callback_id=callback_id)
     import time as _t
     pr_id = f"PR-{int(_t.time() * 1000)}"
     graph.query(
         """CREATE (:Promise {id: $id, customer_phone: $phone, customer_name: $name,
                              staff: $staff, promise: $promise, deadline_at: $deadline_at,
-                             created_at: timestamp(), status: 'pending'})""",
+                             created_at: timestamp(), status: 'pending',
+                             source: $source, callback_id: $callback_id})""",
         params={"id": pr_id, "phone": customer_phone, "name": customer_name,
-                "staff": staff, "promise": promise, "deadline_at": deadline_at},
+                "staff": staff, "promise": promise, "deadline_at": deadline_at,
+                "source": source or "", "callback_id": callback_id or ""},
     )
     return pr_id
 
@@ -482,12 +496,14 @@ def list_promises(graph):
         return graph.list_promises()
     res = graph.query(
         """MATCH (p:Promise) RETURN p.id, p.customer_phone, p.customer_name,
-           p.staff, p.promise, p.deadline_at, p.created_at, p.status
+           p.staff, p.promise, p.deadline_at, p.created_at, p.status,
+           p.source, p.callback_id
            ORDER BY p.deadline_at""")
     out = []
     for r in res.result_set:
         p = {"id": r[0], "customer_phone": r[1], "customer_name": r[2], "staff": r[3],
-             "promise": r[4], "deadline_at": r[5], "created_at": r[6], "status": r[7]}
+             "promise": r[4], "deadline_at": r[5], "created_at": r[6], "status": r[7],
+             "source": r[8], "callback_id": r[9]}
         if p["status"] == "pending" and (p["deadline_at"] or 0) < now:
             p["overdue"] = True
             p["overdue_ms"] = now - p["deadline_at"]
@@ -572,7 +588,7 @@ def neighborhood(graph, phone):
     c_key = f"c:{phone}"
     add_node(c_key, "customer", cust["name"] or phone,
              f"Customer: {cust['name']}<br>Phone: {phone}<br>"
-             f"Budget: PKR {(cust.get('budget') or 0):,}<br>Segment: {cust.get('segment')}")
+             f"Budget: ${(cust.get('budget') or 0):,}<br>Segment: {cust.get('segment')}")
     res = graph.query(
         """MATCH (c:Customer {phone: $phone})-[r]->(n)
            RETURN labels(n)[0], n, type(r)""",
@@ -596,7 +612,8 @@ def neighborhood(graph, phone):
             key = f"v:{props.get('stock_no')}"
             add_node(key, "vehicle", f"{props.get('make')} {props.get('model')}",
                      f"{props.get('year')} {props.get('make')} {props.get('model')}<br>"
-                     f"PKR {(props.get('price') or 0):,} · {props.get('colour')} · {props.get('body_type')}")
+                     f"${(props.get('price') or 0):,} · {(props.get('mileage') or 0):,} miles · "
+                     f"{props.get('title_status') or ''} title · {props.get('colour')} · {props.get('body_type')}")
         elif label == "Ticket":
             key = f"t:{props.get('id')}"
             add_node(key, "ticket", f"🎫 {props.get('id')}",
@@ -629,24 +646,29 @@ def list_vehicles(graph):
         return graph.list_vehicles()
     res = graph.query(
         """MATCH (v:Vehicle) RETURN v.stock_no, v.make, v.model, v.year,
-           v.price, v.colour, v.body_type, v.status ORDER BY v.stock_no""")
+           v.price, v.colour, v.body_type, v.status, v.mileage, v.title_status
+           ORDER BY v.stock_no""")
     return [{"stock_no": r[0], "make": r[1], "model": r[2], "year": r[3],
-             "price": r[4], "colour": r[5], "body_type": r[6], "status": r[7]}
+             "price": r[4], "colour": r[5], "body_type": r[6], "status": r[7],
+             "mileage": r[8], "title_status": r[9]}
             for r in res.result_set]
 
 
 def add_vehicle(graph, stock_no, make, model, year, price, colour, body_type,
-                status="available"):
+                status="available", mileage=None, title_status=None):
     if _is_memory(graph):
         return graph.add_vehicle(stock_no, make, model, year, price,
-                                 colour, body_type, status)
+                                 colour, body_type, status,
+                                 mileage=mileage, title_status=title_status)
     graph.query(
         """CREATE (:Vehicle {stock_no: $stock_no, make: $make, model: $model,
                              year: $year, price: $price, colour: $colour,
-                             body_type: $body_type, status: $status})""",
+                             body_type: $body_type, status: $status,
+                             mileage: $mileage, title_status: $title_status})""",
         params={"stock_no": stock_no, "make": make, "model": model, "year": year,
                 "price": price, "colour": colour, "body_type": body_type,
-                "status": status})
+                "status": status, "mileage": int(mileage or 0),
+                "title_status": (title_status or "clean").lower()})
     return stock_no
 
 
@@ -676,11 +698,11 @@ def smart_match(graph, stock_no):
         if owns:
             continue
         if price <= budget:
-            b_score, b_reason = 40, f"within budget (PKR {budget:,})"
+            b_score, b_reason = 40, f"within budget (${budget:,})"
         elif price <= budget * 1.15:
-            b_score, b_reason = 20, f"slightly over budget (PKR {budget:,})"
+            b_score, b_reason = 20, f"slightly over budget (${budget:,})"
         else:
-            b_score, b_reason = 0, f"over budget (PKR {budget:,})"
+            b_score, b_reason = 0, f"over budget (${budget:,})"
         i_score, i_reasons = 0, []
         for item in iv:
             if not item.get("rel"):
@@ -743,23 +765,30 @@ def staff_leaderboard(graph):
 # ---------------------------------------------------------------------------
 
 TRADEIN_BASE_PRICES = {
-    # (make, model) -> approx new price PKR (fictional demo reference values)
-    ("toyota", "corolla"): 2850000,
-    ("honda", "civic"): 4200000,
-    ("kia", "sportage"): 4950000,
-    ("suzuki", "swift"): 1950000,
-    ("toyota", "fortuner"): 8900000,
-    ("honda", "city"): 2400000,
-    ("hyundai", "tucson"): 4800000,
-    ("toyota", "yaris"): 2300000,
+    # (make, model) -> approx new price USD (fictional demo reference values)
+    ("toyota", "corolla"): 24000,
+    ("honda", "civic"): 27000,
+    ("kia", "sportage"): 29000,
+    ("suzuki", "swift"): 19000,
+    ("toyota", "fortuner"): 48000,
+    ("honda", "city"): 21000,
+    ("hyundai", "tucson"): 28000,
+    ("toyota", "yaris"): 20000,
+    ("toyota", "rav4"): 31000,
+    ("honda", "cr-v"): 32000,
+    ("ford", "f-150"): 45000,
+    ("jeep", "wrangler"): 38000,
+    ("nissan", "rogue"): 29000,
+    ("chevrolet", "equinox"): 28000,
 }
 MAKE_MULTIPLIER = {"toyota": 1.10, "honda": 1.05, "kia": 0.95,
-                   "hyundai": 0.95, "suzuki": 0.80}
+                   "hyundai": 0.95, "suzuki": 0.80, "ford": 1.00,
+                   "jeep": 1.05, "nissan": 0.90, "chevrolet": 0.92}
 CONDITION_MULT = {"excellent": 1.00, "good": 0.92, "fair": 0.80, "poor": 0.62}
 
 
-def valuate_tradein(make, model, year, mileage_km, condition="good"):
-    """Transparent trade-in estimate. Returns low/mid/high + calculation breakdown."""
+def valuate_tradein(make, model, year, mileage_miles, condition="good"):
+    """Transparent trade-in estimate (USD, miles). Returns low/mid/high + breakdown."""
     import time as _t
     mk, md = (make or "").strip().lower(), (model or "").strip().lower()
     cond = (condition or "good").strip().lower()
@@ -767,37 +796,38 @@ def valuate_tradein(make, model, year, mileage_km, condition="good"):
         cond = "good"
     base = TRADEIN_BASE_PRICES.get((mk, md))
     if base is None:
-        base = 2500000 * MAKE_MULTIPLIER.get(mk, 0.90)
+        base = 26000 * MAKE_MULTIPLIER.get(mk, 0.90)
         base_note = f"estimated base for {make} {model} (not in reference table)"
     else:
         base_note = f"reference new price for {make} {model}"
     cur_year = _t.gmtime().tm_year
     age = max(0, cur_year - int(year or cur_year))
     dep_factor = 0.88 ** age
-    expected_km = age * 15000
-    mileage_km = max(0, int(mileage_km or 0))
+    expected_miles = age * 12000
+    mileage_miles = max(0, int(mileage_miles or 0))
     # Low mileage bonus / high mileage penalty, clamped
-    mileage_factor = max(0.70, min(1.10, 1.0 - (mileage_km - expected_km) / 400000))
+    mileage_factor = max(0.70, min(1.10, 1.0 - (mileage_miles - expected_miles) / 250000))
     cond_factor = CONDITION_MULT[cond]
     mid = base * dep_factor * mileage_factor * cond_factor
     steps = [
-        f"Base ({base_note}): PKR {base:,.0f}",
+        f"Base ({base_note}): ${base:,.0f}",
         f"Age depreciation: {age} yr × 12%/yr → factor {dep_factor:.3f}",
-        f"Mileage adjustment: {mileage_km:,} km vs expected {expected_km:,} km → factor {mileage_factor:.3f}",
+        f"Mileage adjustment: {mileage_miles:,} miles vs expected {expected_miles:,} miles → factor {mileage_factor:.3f}",
         f"Condition '{cond}' → factor {cond_factor:.2f}",
-        f"Estimate = {base:,.0f} × {dep_factor:.3f} × {mileage_factor:.3f} × {cond_factor:.2f}",
+        f"Estimate = ${base:,.0f} × {dep_factor:.3f} × {mileage_factor:.3f} × {cond_factor:.2f}",
     ]
     return {
         "make": make, "model": model, "year": year,
-        "mileage_km": mileage_km, "condition": cond,
+        "mileage_miles": mileage_miles, "mileage_km": mileage_miles,
+        "condition": cond,
         "low": round(mid * 0.92), "mid": round(mid), "high": round(mid * 1.08),
         "breakdown": steps,
         "note": "Fictional demo estimate — final offer needs physical inspection.",
     }
 
 
-def finance_quote(price, down_payment, months, annual_rate_pct=22.0):
-    """EMI quote via standard reducing-balance formula."""
+def finance_quote(price, down_payment, months, annual_rate_pct=8.9):
+    """Monthly payment quote via standard reducing-balance formula (USD)."""
     price = float(price or 0)
     down = min(float(down_payment or 0), price)
     n = max(1, int(months or 12))
@@ -819,7 +849,7 @@ def finance_quote(price, down_payment, months, annual_rate_pct=22.0):
         "first_month": {"interest": round(first_interest),
                         "principal": round(emi - first_interest)},
         "last_month_approx": {"emi": round(emi)},
-        "note": "Demo quote at 22% p.a. reducing balance — bank terms may differ.",
+        "note": "Demo quote at 8.9% APR, reducing balance — actual lender terms may differ.",
     }
 
 
@@ -827,7 +857,7 @@ def finance_quote(price, down_payment, months, annual_rate_pct=22.0):
 # Test-drive bookings
 # ---------------------------------------------------------------------------
 
-TESTDRIVE_SLOTS = ["10:00", "11:30", "13:00", "14:30", "16:00", "17:30"]
+TESTDRIVE_SLOTS = ["10:00 AM", "11:30 AM", "1:00 PM", "2:30 PM", "4:00 PM", "5:30 PM"]
 
 
 def book_testdrive(graph, customer_phone, customer_name, stock_no, date, time_slot):
@@ -893,7 +923,7 @@ def service_due(graph):
         """MATCH (v:Vehicle)
            OPTIONAL MATCH (c:Customer)-[:OWNS]->(v)
            RETURN v.stock_no, v.make, v.model, v.year, v.status,
-                  v.last_service_date, v.service_interval_km,
+                  v.last_service_date, v.service_interval_miles,
                   c.name, c.phone""")
     out = []
     for r in res.result_set:
@@ -903,7 +933,7 @@ def service_due(graph):
         out.append({
             "stock_no": r[0], "make": r[1], "model": r[2], "year": r[3],
             "status": r[4], "last_service_date": last,
-            "service_interval_km": r[6] or 5000,
+            "service_interval_miles": r[6] or 5000,
             "owner_name": r[7], "owner_phone": r[8],
             "days_overdue": round(-days_left) if days_left < 0 else 0,
             "due_in_days": round(days_left) if days_left >= 0 else 0,
@@ -936,12 +966,13 @@ def customer_memory(graph, phone):
         res = graph.query(
             """MATCH (c:Customer {phone: $phone})-[r:INTERESTED_IN|VIEWED|OWNS]->(v:Vehicle)
                RETURN type(r), v.stock_no, v.make, v.model, v.year, v.price,
-                      v.colour, v.body_type""",
+                      v.colour, v.body_type, v.mileage, v.title_status""",
             params={"phone": phone})
         veh = {"interested_in": [], "viewed": [], "owns": []}
         for r in res.result_set:
             entry = {"stock_no": r[1], "make": r[2], "model": r[3], "year": r[4],
-                     "price": r[5], "colour": r[6], "body_type": r[7]}
+                     "price": r[5], "colour": r[6], "body_type": r[7],
+                     "mileage": r[8], "title_status": r[9]}
             key = {"INTERESTED_IN": "interested_in", "VIEWED": "viewed",
                    "OWNS": "owns"}.get(r[0])
             if key:
@@ -976,24 +1007,29 @@ def customer_memory(graph, phone):
 # ---------------------------------------------------------------------------
 
 def record_alert(graph, event, ref_id, customer_name, customer_phone, staff,
-                 reason, outcome, http_status=0, message=""):
+                 reason, outcome, http_status=0, message="", recovery_draft=""):
     """Persist one escalation attempt so the manager can see who was alerted,
-    when, and what happened. outcome: webhook_sent | webhook_preview | webhook_failed."""
+    when, and what happened. outcome: webhook_sent | webhook_preview | webhook_failed.
+    `recovery_draft` is the customer-facing recovery message the manager
+    approves before it is sent — stored so the Alert Log can show it."""
     import time as _t
     if _is_memory(graph):
         return graph.record_alert(event, ref_id, customer_name, customer_phone,
-                                  staff, reason, outcome, http_status, message)
+                                  staff, reason, outcome, http_status, message,
+                                  recovery_draft)
     al_id = f"AL-{int(_t.time() * 1000)}"
     graph.query(
         """CREATE (:Alert {id: $id, event: $event, ref_id: $ref_id,
                            customer_name: $customer_name, customer_phone: $customer_phone,
                            staff: $staff, reason: $reason, outcome: $outcome,
                            http_status: $http_status, message: $message,
+                           recovery_draft: $recovery_draft,
                            created_at: timestamp()})""",
         params={"id": al_id, "event": event, "ref_id": ref_id,
                 "customer_name": customer_name, "customer_phone": customer_phone,
                 "staff": staff, "reason": reason, "outcome": outcome,
-                "http_status": http_status, "message": message},
+                "http_status": http_status, "message": message,
+                "recovery_draft": recovery_draft or ""},
     )
     return al_id
 
@@ -1005,17 +1041,50 @@ def list_alerts(graph, limit=50):
     res = graph.query(
         """MATCH (a:Alert) RETURN a.id, a.event, a.ref_id, a.customer_name,
            a.customer_phone, a.staff, a.reason, a.outcome, a.http_status,
-           a.message, a.created_at ORDER BY a.created_at DESC LIMIT $limit""",
+           a.message, a.created_at, a.recovery_draft
+           ORDER BY a.created_at DESC LIMIT $limit""",
         params={"limit": int(limit)})
     return [{"id": r[0], "event": r[1], "ref_id": r[2], "customer_name": r[3],
              "customer_phone": r[4], "staff": r[5], "reason": r[6],
              "outcome": r[7], "http_status": r[8], "message": r[9],
-             "created_at": r[10]} for r in res.result_set]
+             "created_at": r[10], "recovery_draft": r[11] or ""}
+            for r in res.result_set]
 
 
 def _fmt_overdue(overdue_ms):
-    d, h = divmod(overdue_ms // 60000, 24 * 60)
-    return f"{d}d {h // 60}h" if d else f"{h // 60}h {(h % 60)}m"
+    total_min = max(0, int(overdue_ms or 0)) // 60000
+    if total_min < 1:
+        return "<1m"
+    d, rem = divmod(total_min, 24 * 60)
+    h, m = divmod(rem, 60)
+    if d:
+        return f"{d}d {h}h"
+    if h:
+        return f"{h}h {m}m"
+    return f"{m}m"
+
+
+def _recovery_draft(customer_name, staff, subject, tz=None):
+    """Customer-facing recovery message for a broken promise/missed callback.
+
+    Names a concrete new commitment in the workspace timezone (today by
+    6:00 PM, or tomorrow by 10:00 AM when the day is nearly over). This is
+    a DRAFT for the manager to approve — Dealership Brain never sends it
+    to the customer automatically.
+    """
+    from app import timeutil
+    from datetime import timedelta
+    tz = tz or timeutil.tz_for(None)
+    now = timeutil.now_in(tz)
+    if now.hour < 17:
+        when = timeutil.when_label(now.replace(hour=18, minute=0, second=0), now)
+    else:
+        nxt = (now + timedelta(days=1)).replace(hour=10, minute=0, second=0)
+        when = timeutil.when_label(nxt, now)
+    first = (customer_name or "there").split()[0]
+    return (f"Hi {first}, this is {staff} from Velocity Motors. I'm sorry for "
+            f"the delay on {subject}. I'll call you {when} with an update — "
+            f"thank you for your patience.")
 
 
 def _post_webhook(payload):
@@ -1041,9 +1110,10 @@ def _post_webhook(payload):
 # n8n webhook alerts for broken promises / missed callbacks
 # ---------------------------------------------------------------------------
 
-def send_promise_alert(graph, pr_id):
+def send_promise_alert(graph, pr_id, tz=None):
     """Build the n8n payload for an overdue promise; POST it if a webhook is
-    configured; ALWAYS record the attempt in the Alert Log."""
+    configured; ALWAYS record the attempt in the Alert Log (with the
+    customer recovery draft the manager approves before sending)."""
     import time as _t
     target = next((p for p in list_promises(graph) if p.get("id") == pr_id), None)
     if not target:
@@ -1056,6 +1126,8 @@ def send_promise_alert(graph, pr_id):
         f"{_fmt_overdue(overdue_ms)}. Please call the customer ({target.get('customer_phone')}) "
         f"today with an update. — Velocity Motors"
     )
+    recovery = _recovery_draft(target.get("customer_name"), target.get("staff"),
+                               f"our promise: “{target.get('promise')}”", tz)
     payload = {
         "event": "promise_overdue",
         "promise_id": pr_id,
@@ -1066,6 +1138,7 @@ def send_promise_alert(graph, pr_id):
         "deadline_at": target.get("deadline_at"),
         "overdue_ms": overdue_ms,
         "suggested_whatsapp_message": wa_msg,
+        "recovery_draft": recovery,
         "source": "dealership-brain",
     }
     outcome, http_status, note = _post_webhook(payload)
@@ -1073,7 +1146,7 @@ def send_promise_alert(graph, pr_id):
                  target.get("customer_name"), target.get("customer_phone"),
                  target.get("staff"),
                  f"Promise overdue by {_fmt_overdue(overdue_ms)}: “{target.get('promise')}”",
-                 outcome, http_status, wa_msg)
+                 outcome, http_status, wa_msg, recovery)
     if outcome == "webhook_failed":
         return {"ok": False, "sent": False, "error": note, "payload": payload}
     return {"ok": True, "sent": outcome == "webhook_sent",
@@ -1081,9 +1154,10 @@ def send_promise_alert(graph, pr_id):
             "reason": note or None, "payload": payload}
 
 
-def send_callback_alert(graph, cb_id):
+def send_callback_alert(graph, cb_id, tz=None):
     """Build the n8n payload for a missed callback SLA; POST if configured;
-    ALWAYS record the attempt in the Alert Log."""
+    ALWAYS record the attempt in the Alert Log (with the customer recovery
+    draft the manager approves before sending)."""
     import time as _t
     target = next((c for c in list_callbacks(graph) if c.get("id") == cb_id), None)
     if not target:
@@ -1096,6 +1170,8 @@ def send_callback_alert(graph, cb_id):
         f"overdue by {_fmt_overdue(overdue_ms)}. Please call {target.get('customer_phone')} "
         f"now. — Velocity Motors"
     )
+    recovery = _recovery_draft(target.get("customer_name"), target.get("staff"),
+                               f"your callback about {target.get('topic')}", tz)
     payload = {
         "event": "callback_overdue",
         "callback_id": cb_id,
@@ -1106,6 +1182,7 @@ def send_callback_alert(graph, cb_id):
         "promised_at": target.get("promised_at"),
         "overdue_ms": overdue_ms,
         "suggested_whatsapp_message": wa_msg,
+        "recovery_draft": recovery,
         "source": "dealership-brain",
     }
     outcome, http_status, note = _post_webhook(payload)
@@ -1113,7 +1190,7 @@ def send_callback_alert(graph, cb_id):
                  target.get("customer_name"), target.get("customer_phone"),
                  target.get("staff"),
                  f"Callback SLA missed by {_fmt_overdue(overdue_ms)}: “{target.get('topic')}”",
-                 outcome, http_status, wa_msg)
+                 outcome, http_status, wa_msg, recovery)
     if outcome == "webhook_failed":
         return {"ok": False, "sent": False, "error": note, "payload": payload}
     return {"ok": True, "sent": outcome == "webhook_sent",

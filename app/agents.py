@@ -7,26 +7,30 @@ Together they form the dealership's Company Brain (Track 3).
 """
 from app import graph as G
 from app import llm
+from app import timeutil
 
 
-USD_TO_PKR = 280  # fixed demo rate for $-denominated budget hints
+USD_TO_PKR = 280  # legacy rate, only for reading old 'lakh' budget hints
 
 
 def _budget_from_text(text: str) -> int | None:
-    """Parse budget hints like '$25k', '$25000', '25k', '30 lakh', '2 million'.
+    """Parse USD budget hints like '$30,000', '$30k', '30000', '30k'.
 
-    $-prefixed amounts are USD and convert to PKR at USD_TO_PKR. A bare 'k'
-    suffix means thousand; without a '$' the amount is read as PKR.
-    Returns None when nothing usable is found (the caller then falls back).
+    Budgets are USD. Legacy 'lakh'/'lac' hints are still understood and
+    converted at USD_TO_PKR. Returns None when nothing usable is found
+    (the caller then falls back). Mileage figures ("under 80,000 miles")
+    are NOT budgets and are skipped.
     """
     import re
     t = text.lower()
+    # Strip mileage figures so "80,000 miles" is never read as a budget.
+    t = re.sub(r"\d[\d,]*\s*(?:k\s*)?(?:miles?|mi\b|km\b)", " ", t)
     m = re.search(r"\$\s*(\d[\d,]*)\s*(k)?", t)
     if m:
         val = int(m.group(1).replace(",", ""))
         if m.group(2):
             val *= 1_000
-        return int(val * USD_TO_PKR)
+        return val
     m = re.search(r"(\d[\d,]*)\s*(k|lakh|lac|million)?", t)
     if not m:
         return None
@@ -35,10 +39,10 @@ def _budget_from_text(text: str) -> int | None:
     if unit == "k":
         val *= 1_000
     elif unit in ("lakh", "lac"):
-        val *= 100_000
+        return int(val * 100_000 / USD_TO_PKR)
     elif unit == "million":
         val *= 1_000_000
-    return val if val > 50_000 else None
+    return val if val >= 1_000 else None
 
 
 _BODY_TYPES = ["suv", "sedan", "hatchback", "coupe", "pickup", "van", "crossover"]
@@ -63,12 +67,37 @@ def parse_vehicle_filters(text: str) -> tuple[str | None, str | None]:
     return body_type, colour
 
 
-def _describe_filters(body_type, colour) -> str:
+def parse_mileage_cap(text: str) -> int | None:
+    """'under 80,000 miles' / 'less than 80k miles' -> 80000. None if absent."""
+    import re
+    t = text.lower()
+    m = re.search(r"(?:under|below|less than|max(?:imum)?|at most|no more than)\s+"
+                  r"(\d[\d,]*)\s*(k)?\s*(?:miles?|mi\b)", t)
+    if not m:
+        m = re.search(r"(\d[\d,]*)\s*(k)?\s*(?:miles?|mi\b)\s*(?:or less|max)", t)
+    if not m:
+        return None
+    val = int(m.group(1).replace(",", ""))
+    if m.group(2):
+        val *= 1_000
+    return val
+
+
+def parse_title_filter(text: str) -> str | None:
+    """'clean title' -> 'clean'. Other title mentions return None (no filter)."""
+    return "clean" if "clean title" in text.lower() else None
+
+
+def _describe_filters(body_type, colour, max_mileage=None, title_status=None) -> str:
     bits = []
     if colour:
         bits.append(colour)
     if body_type:
         bits.append(body_type.upper())
+    if title_status:
+        bits.append(f"{title_status}-title")
+    if max_mileage:
+        bits.append(f"under {max_mileage:,} miles")
     return " ".join(bits) if bits else ""
 
 
@@ -88,12 +117,15 @@ _LAST_FILTERS: dict[str, dict] = {}
 
 
 def sales_agent(graph, phone: str, name: str, message: str, customer: dict | None,
-                returning: bool = False, lang: str = "en") -> AgentResult:
+                returning: bool = False, lang: str = "en", tz=None) -> AgentResult:
+    tz = tz or timeutil.tz_for(None)
     budget = _budget_from_text(message)
     budget_from_text = budget is not None
     if budget is None:
-        budget = (customer or {}).get("budget") or 5_000_000
+        budget = (customer or {}).get("budget") or 35_000
     body_type, colour = parse_vehicle_filters(message)
+    max_mileage = parse_mileage_cap(message)
+    title_status = parse_title_filter(message)
     # Carry forward filters the customer stated earlier (never loosen silently).
     last = _LAST_FILTERS.get(phone) or {}
     carried = {k: v for k, v in last.items() if v}
@@ -101,23 +133,31 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
         body_type = last.get("body_type")
     if not colour:
         colour = last.get("colour")
-    _LAST_FILTERS[phone] = {"body_type": body_type, "colour": colour}
-    vehicles = G.vehicles_in_budget(graph, budget, body_type=body_type, colour=colour)
+    if max_mileage is None:
+        max_mileage = last.get("max_mileage")
+    if not title_status:
+        title_status = last.get("title_status")
+    _LAST_FILTERS[phone] = {"body_type": body_type, "colour": colour,
+                            "max_mileage": max_mileage, "title_status": title_status}
+    vehicles = G.vehicles_in_budget(graph, budget, body_type=body_type, colour=colour,
+                                    max_mileage=max_mileage, title_status=title_status)
     history = G.customer_history(graph, phone)
-    desc = _describe_filters(body_type, colour)
+    desc = _describe_filters(body_type, colour, max_mileage, title_status)
     no_match = bool(desc and not vehicles)
     alternatives = []
     if no_match:
-        # Loosen ONLY the body-type filter for alternatives — still budget-bound,
+        # Loosen the specific filters for alternatives — still budget-bound,
         # and always labeled as alternatives, never presented as matches.
         alternatives = G.vehicles_in_budget(graph, budget, colour=colour)[:3]
+    wants_test_drive = "test drive" in message.lower() or "test-drive" in message.lower()
     context = {
         "message": message,
         "customer": customer or {"name": name, "phone": phone},
         "vehicles": vehicles,
         "history": history,
         "returning": returning,
-        "filters": {"body_type": body_type, "colour": colour, "budget": budget},
+        "filters": {"body_type": body_type, "colour": colour, "budget": budget,
+                    "max_mileage": max_mileage, "title_status": title_status},
         "alternatives": alternatives,
         # Structured no-match flag: heuristic builds a clean message;
         # the LLM path adds a "say it honestly, then label alternatives" rule.
@@ -126,16 +166,29 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
     reply, provider = llm.draft_reply("sales", context, lang)
     # Echo the interpreted budget so silent fallbacks stop looking arbitrary.
     if budget_from_text:
-        reply += ("\n\nMe ne aapka budget PKR {:,} samjha hai — agar ye ghalat hai to bata dein.".format(budget)
+        reply += ("\n\nMe ne aapka budget ${:,} samjha hai — agar ye ghalat hai to bata dein.".format(budget)
                   if lang == "ur"
-                  else "\n\nI'm using a budget of PKR {:,} — tell me if that's off.".format(budget))
+                  else "\n\nI'm using a budget of ${:,} — tell me if that's off.".format(budget))
+    # Weekend test-drive offer: deterministic, in the workspace timezone.
+    if wants_test_drive and (vehicles or alternatives):
+        sat = timeutil.next_saturday(tz)
+        sat_label = f"Saturday, {sat.strftime('%b')} {sat.day}"
+        zone = timeutil.now_in(tz).strftime("%Z")
+        if lang == "ur":
+            reply += (f"\n\nTest drive ke liye is {sat_label} ko 10:00 AM, 1:00 PM aur "
+                      f"4:00 PM {zone} ke slots available hain — konsa book karun?")
+        else:
+            reply += (f"\n\nFor a test drive, we have slots this {sat_label} at 10:00 AM, "
+                      f"1:00 PM and 4:00 PM {zone} — want me to book one?")
     if no_match:
-        actions = [f"no {desc} vehicles found within budget PKR {budget:,} (honest no-match)"]
+        actions = [f"no {desc} vehicles found within budget ${budget:,} (honest no-match)"]
         if alternatives:
-            actions.append(f"showed {len(alternatives)} labeled alternatives (body-type filter loosened)")
+            actions.append(f"showed {len(alternatives)} labeled alternatives (specific filters loosened)")
     else:
-        actions = [f"recommended {len(vehicles)} vehicles within budget PKR {budget:,}" +
+        actions = [f"recommended {len(vehicles)} vehicles within budget ${budget:,}" +
                    (f" matching {desc}" if desc else "")]
+    if wants_test_drive:
+        actions.append("offered weekend test-drive slots")
     return AgentResult(agent="sales", reply=reply, provider=provider,
                        context_used={"vehicles": len(vehicles),
                                      "past_conversations": len(history["conversations"]),
@@ -193,37 +246,37 @@ def policy_agent(graph, phone: str, name: str, message: str, customer: dict | No
 
 def finance_agent(graph, phone: str, name: str, message: str, customer: dict | None,
                    returning: bool = False, lang: str = "en") -> AgentResult:
-    """Financing answers: EMI quote on the customer's budget using the same
-    finance-quote logic as the /api/finance/quote calculator (22% p.a.
-    reducing balance, 36 months, 20% down payment). Deterministic template —
+    """Financing answers: payment quote on the customer's budget using the
+    same finance-quote logic as the /api/finance/quote calculator (8.9% APR
+    reducing balance, 60 months, 20% down payment). Deterministic template —
     money math never goes through the LLM."""
-    budget = (customer or {}).get("budget") or _budget_from_text(message) or 5_000_000
+    budget = (customer or {}).get("budget") or _budget_from_text(message) or 35_000
     price = float(budget)
     down_payment = round(price * 0.20)
-    months, rate = 36, 22.0
+    months, rate = 60, 8.9
     q = G.finance_quote(price, down_payment, months, rate)
     if lang == "ur":
         reply = (
-            f"Assalam-o-Alaikum {name}! PKR {q['price']:,} ki gari ke liye financing estimate:\n\n"
-            f"- Down payment (20%): PKR {q['down_payment']:,}\n"
-            f"- Finance honay wali raqam: PKR {q['financed']:,}\n"
-            f"- Muddat: {q['months']} mahine @ {q['annual_rate_pct']}% saalana (reducing balance)\n"
-            f"- **Monthly EMI: PKR {q['emi']:,}**\n"
-            f"- Kul adaigi: PKR {q['total_payable']:,} (kul sood PKR {q['total_interest']:,})\n\n"
+            f"Assalam-o-Alaikum {name}! ${q['price']:,} ki gari ke liye financing estimate:\n\n"
+            f"- Down payment (20%): ${q['down_payment']:,}\n"
+            f"- Finance honay wali raqam: ${q['financed']:,}\n"
+            f"- Muddat: {q['months']} mahine @ {q['annual_rate_pct']}% APR (reducing balance)\n"
+            f"- **Monthly payment: ${q['emi']:,}**\n"
+            f"- Kul adaigi: ${q['total_payable']:,} (kul sood ${q['total_interest']:,})\n\n"
             f"{q['note']}")
     else:
         reply = (
-            f"Here is a financing estimate for a car at PKR {q['price']:,}:\n\n"
-            f"- Down payment (20%): PKR {q['down_payment']:,}\n"
-            f"- Amount financed: PKR {q['financed']:,}\n"
-            f"- Term: {q['months']} months @ {q['annual_rate_pct']}% p.a. reducing balance\n"
-            f"- **Monthly EMI: PKR {q['emi']:,}**\n"
-            f"- Total payable: PKR {q['total_payable']:,} (total interest PKR {q['total_interest']:,})\n\n"
+            f"Here is a financing estimate for a car at ${q['price']:,}:\n\n"
+            f"- Down payment (20%): ${q['down_payment']:,}\n"
+            f"- Amount financed: ${q['financed']:,}\n"
+            f"- Term: {q['months']} months @ {q['annual_rate_pct']}% APR, reducing balance\n"
+            f"- **Monthly payment: ${q['emi']:,}**\n"
+            f"- Total payable: ${q['total_payable']:,} (total interest ${q['total_interest']:,})\n\n"
             f"{q['note']}")
     return AgentResult(
         agent="finance", reply=reply, provider="heuristic",
-        context_used={"budget": budget, "quote": f"EMI PKR {q['emi']:,}/mo x {q['months']} mo"},
-        actions=[f"quoted finance: EMI PKR {q['emi']:,} x {q['months']} months on PKR {q['price']:,}"])
+        context_used={"budget": budget, "quote": f"payment ${q['emi']:,}/mo x {q['months']} mo"},
+        actions=[f"quoted finance: payment ${q['emi']:,} x {q['months']} months on ${q['price']:,}"])
 
 
 def general_agent(graph, phone: str, name: str, message: str, customer: dict | None,
@@ -258,7 +311,7 @@ _CALLBACK_WEAK_RE = _re.compile(r"\b(call\s+me|ring\s+me)\b", _re.I)
 _CALLBACK_TIME_HINT_RE = _re.compile(
     r"\b(tomorrow|today|in\s+\d+\s*(?:hours?|hrs?|minutes?|mins?)|"
     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", _re.I)
-_CALLBACK_STAFF = "Usman Tariq"  # same default advisor as CallbackIn (main.py)
+_CALLBACK_STAFF = "Ryan Brooks"  # same default advisor as CallbackIn (main.py)
 _WEEKDAY_IDX = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
                 "friday": 4, "saturday": 5, "sunday": 6}
 
@@ -290,6 +343,11 @@ def _parse_clock_time(text: str):
 
 def _parse_callback_when(message: str, now: _dt):
     """Parse the requested callback time -> (datetime, label | None).
+
+    `now` must be timezone-aware in the WORKSPACE timezone; every date and
+    clock decision ("today", "tomorrow", "3 PM") is made in that zone, and
+    the returned datetime carries it, so epoch-ms storage and rendering
+    agree everywhere.
 
     Supported: 'in 2 hours' / 'in 30 minutes'; 'today|tomorrow [at H[:MM]]';
     'on Friday [at ...]'; 'at 3pm' (today, tomorrow if already past); a day
@@ -323,37 +381,34 @@ def _parse_callback_when(message: str, now: _dt):
         if clock is None:
             return now + _td(hours=2), None
         base = now.date()
-    when = _dt(base.year, base.month, base.day, hour, minute)
+    when = _dt(base.year, base.month, base.day, hour, minute, tzinfo=now.tzinfo)
     if when <= now:
         when += _td(days=7) if weekday_named else _td(days=1)
     return when, None
 
 
 def _when_label(when: _dt, now: _dt) -> str:
-    clock = when.strftime("%I:%M %p").lstrip("0")
-    if when.date() == now.date():
-        return f"today at {clock}"
-    if when.date() == (now + _td(days=1)).date():
-        return f"tomorrow at {clock}"
-    return f"on {when.strftime('%A')} at {clock}"
+    return timeutil.when_label(when, now)
 
 
-def _detect_callback(message: str):
+def _detect_callback(message: str, tz=None):
     """(promised_datetime, when_label) if the message asks for a callback.
 
     Strong phrases ('call me back', 'call back', 'callback', 'give me a
     call', 'ring me back') always count. A bare 'call me' counts only with
     a time expression too — so 'call me Alex' (a name statement) is NOT a
     callback request. Returns None when it is not a callback request.
+    Times are read in the workspace timezone `tz`.
     """
+    tz = tz or timeutil.tz_for(None)
     if _CALLBACK_STRONG_RE.search(message):
-        now = _dt.now()
+        now = timeutil.now_in(tz)
         when, label = _parse_callback_when(message, now)
         return when, label or _when_label(when, now)
     if _CALLBACK_WEAK_RE.search(message) and (
             _parse_clock_time(message.lower())
             or _CALLBACK_TIME_HINT_RE.search(message)):
-        now = _dt.now()
+        now = timeutil.now_in(tz)
         when, label = _parse_callback_when(message, now)
         return when, label or _when_label(when, now)
     return None
@@ -371,8 +426,13 @@ def _callback_topic(message: str) -> str | None:
 
 
 def handle_message(graph, phone: str, name: str, message: str,
-                   lang: str = "en") -> dict:
-    """Full loop: triage -> specialist -> write memory back to graph."""
+                   lang: str = "en", timezone: str | None = None) -> dict:
+    """Full loop: triage -> specialist -> write memory back to graph.
+
+    `timezone` is the workspace's IANA timezone name; callback times are
+    parsed and confirmed in that zone (demo default America/New_York).
+    """
+    tz = timeutil.tz_for(timezone)
     customer = G.find_customer_by_phone(graph, phone)
 
     # Session-name precedence (diagnosis Finding 3): a name stated in THIS
@@ -396,21 +456,32 @@ def handle_message(graph, phone: str, name: str, message: str,
     # Callback capture BEFORE triage (diagnosis Findings 1+2): book the
     # callback through the existing machinery and confirm it. This path is
     # deterministic — the drafting agents cannot refuse it.
-    detected = _detect_callback(message)
+    detected = _detect_callback(message, tz)
     if detected:
         when_dt, when_label = detected
         topic = _callback_topic(message)
+        promised_ms = timeutil.to_ms(when_dt)
         cb_id = G.add_callback(graph, phone, display_name, _CALLBACK_STAFF,
                                topic or "Callback requested in chat",
-                               int(when_dt.timestamp() * 1000))
+                               promised_ms)
+        # A callback IS a promise: track it in the Promise tracker too, with
+        # the same time-of-day deadline, so Promise Watch can guard it.
+        promise_text = (f"Call back {display_name}"
+                        + (f" about {topic}" if topic else "")
+                        + f" ({cb_id})")
+        pr_id = G.add_promise(graph, phone, display_name, _CALLBACK_STAFF,
+                              promise_text, promised_ms,
+                              source="chat", callback_id=cb_id)
         if lang == "ur":
             reply = (f"Pakka {display_name}, hum aap ko {when_label} call back "
                      f"karenge" + (f" — {topic} ke baray me" if topic else "")
-                     + f". Aap ki callback request note ho gayi hai ({cb_id}).")
+                     + f". Aap ki callback request note ho gayi hai ({cb_id}) "
+                     + f"aur Promise tracker me bhi darj hai ({pr_id}).")
         else:
             reply = (f"Confirmed, {display_name}! We'll call you back "
                      f"{when_label}" + (f" about {topic}" if topic else "")
-                     + f". Your callback is logged ({cb_id}).")
+                     + f". Your callback is logged ({cb_id}) and tracked as "
+                     + f"a promise ({pr_id}) due {when_label}.")
         G.record_conversation(graph, phone, display_name,
                               summary=message[:140], intent="callback")
         return {
@@ -420,16 +491,21 @@ def handle_message(graph, phone: str, name: str, message: str,
             "reply": reply,
             "llm_provider": "heuristic",
             "context_used": {"callback_id": cb_id,
-                             "promised_at": when_dt.isoformat()},
-            "actions_taken": [f"created callback {cb_id} due {when_label}"],
+                             "promise_id": pr_id,
+                             "promised_at": when_dt.isoformat(),
+                             "promised_at_local": timeutil.fmt_ms(promised_ms, tz),
+                             "timezone": str(tz)},
+            "actions_taken": [f"created callback {cb_id} due {when_label}",
+                              f"tracked as promise {pr_id} in the Promise tracker"],
             "returning_customer": returning,
             "lang": lang,
+            "timezone": str(tz),
         }
 
     intent, triage_provider = triage(message)
 
     if intent == "sales":
-        res = sales_agent(graph, phone, display_name, message, customer, returning=returning, lang=lang)
+        res = sales_agent(graph, phone, display_name, message, customer, returning=returning, lang=lang, tz=tz)
     elif intent == "finance":
         res = finance_agent(graph, phone, display_name, message, customer, returning=returning, lang=lang)
     elif intent == "service":
@@ -453,6 +529,7 @@ def handle_message(graph, phone: str, name: str, message: str,
         "actions_taken": res["actions"],
         "returning_customer": returning,
         "lang": lang,
+        "timezone": str(tz),
     }
 
 
@@ -479,10 +556,16 @@ DUE_SOON_MS = 24 * 3600 * 1000  # a promise "due soon" when < 24h remain
 
 def _fmt_dur(ms: int | None) -> str:
     ms = max(0, int(ms or 0))
-    d, h = divmod(ms // 60000, 24 * 60)
+    total_min = ms // 60000
+    if total_min < 1:
+        return "<1m"
+    d, rem = divmod(total_min, 24 * 60)
+    h, m = divmod(rem, 60)
     if d:
-        return f"{d}d {h // 60}h"
-    return f"{h // 60}h {(h % 60)}m"
+        return f"{d}d {h}h"
+    if h:
+        return f"{h}h {m}m"
+    return f"{m}m"
 
 
 def _already_logged(graph, event: str, ref_id: str) -> bool:
@@ -502,7 +585,7 @@ def _reminder_message(p: dict) -> str:
             f"Please update {p.get('customer_phone')} today. — Velocity Motors")
 
 
-def promise_watch(graph, dry_run: bool = False) -> dict:
+def promise_watch(graph, dry_run: bool = False, tz=None) -> dict:
     """One sweep of the promise-completion workflow.
 
     dry_run=True  -> classify only, no side effects (read-only tracking view).
@@ -542,7 +625,7 @@ def promise_watch(graph, dry_run: bool = False) -> dict:
             if _already_logged(graph, "promise_overdue", p["id"]):
                 actions["skipped"].append({"id": p["id"], "reason": "escalation already logged"})
                 continue
-            res = G.send_promise_alert(graph, p["id"])
+            res = G.send_promise_alert(graph, p["id"], tz=tz)
             actions["escalated"].append({"id": p["id"], "customer": p.get("customer_name"),
                                         "promise": p.get("promise"),
                                         "sent": bool(res.get("sent")),
@@ -566,5 +649,5 @@ def promise_watch(graph, dry_run: bool = False) -> dict:
         "ok_count": len(plan["ok"]),
         "done_count": len(plan["done"]),
         "actions": actions,
-        "note": "Velocity Motors demo data is fictional (app/seed.py).",
+        "note": "Velocity Motors demo data is fictional.",
     }

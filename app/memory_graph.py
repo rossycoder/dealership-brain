@@ -15,7 +15,8 @@ def _veh_dict(n):
     return {"stock_no": p.get("stock_no"), "make": p.get("make"),
             "model": p.get("model"), "year": p.get("year"),
             "price": p.get("price"), "colour": p.get("colour"),
-            "body_type": p.get("body_type"), "status": p.get("status")}
+            "body_type": p.get("body_type"), "status": p.get("status"),
+            "mileage": p.get("mileage"), "title_status": p.get("title_status")}
 
 
 class MemoryGraph:
@@ -92,7 +93,8 @@ class MemoryGraph:
                             "status": p.get("status"), "priority": p.get("priority")})
         return {"conversations": convs[:limit], "tickets": tickets[:limit]}
 
-    def vehicles_in_budget(self, budget, limit=5, body_type=None, colour=None):
+    def vehicles_in_budget(self, budget, limit=5, body_type=None, colour=None,
+                           max_mileage=None, title_status=None):
         out = []
         for _, n in self._find("Vehicle"):
             p = n["props"]
@@ -104,10 +106,11 @@ class MemoryGraph:
                 continue
             if colour and (p.get("colour") or "").lower() != colour.lower():
                 continue
-            out.append({"stock_no": p.get("stock_no"), "make": p.get("make"),
-                        "model": p.get("model"), "year": p.get("year"),
-                        "price": p.get("price"), "colour": p.get("colour"),
-                        "body_type": p.get("body_type")})
+            if max_mileage and (p.get("mileage") or 0) > int(max_mileage):
+                continue
+            if title_status and (p.get("title_status") or "").lower() != title_status.lower():
+                continue
+            out.append(_veh_dict(n))
         out.sort(key=lambda v: v["price"] or 0, reverse=True)
         return out[:limit]
 
@@ -161,13 +164,16 @@ class MemoryGraph:
                 "compliance_pct": round(100 * len(on_time) / denom, 1) if denom else 100.0,
                 "overdue_now": len(overdue_now)}
 
-    def add_promise(self, customer_phone, customer_name, staff, promise, deadline_at):
+    def add_promise(self, customer_phone, customer_name, staff, promise, deadline_at,
+                    source=None, callback_id=None):
         pr_id = f"PR-{int(time.time() * 1000)}"
         self._add_node("Promise", {"id": pr_id, "customer_phone": customer_phone,
                                    "customer_name": customer_name, "staff": staff,
                                    "promise": promise, "deadline_at": deadline_at,
                                    "created_at": int(time.time() * 1000),
-                                   "status": "pending"})
+                                   "status": "pending",
+                                   "source": source or "",
+                                   "callback_id": callback_id or ""})
         return pr_id
 
     def list_promises(self):
@@ -292,10 +298,12 @@ class MemoryGraph:
         return out
 
     def add_vehicle(self, stock_no, make, model, year, price, colour, body_type,
-                    status="available"):
+                    status="available", mileage=None, title_status=None):
         self._add_node("Vehicle", {"stock_no": stock_no, "make": make, "model": model,
                                    "year": year, "price": price, "colour": colour,
-                                   "body_type": body_type, "status": status})
+                                   "body_type": body_type, "status": status,
+                                   "mileage": int(mileage or 0),
+                                   "title_status": (title_status or "clean").lower()})
         return stock_no
 
     def neighborhood(self, phone):
@@ -320,7 +328,7 @@ class MemoryGraph:
         c_key = f"c:{phone}"
         add_node(c_key, "customer", cp.get("name") or phone,
                  f"Customer: {cp.get('name')}<br>Phone: {phone}<br>"
-                 f"Budget: PKR {(cp.get('budget') or 0):,}<br>Segment: {cp.get('segment')}")
+                 f"Budget: ${(cp.get('budget') or 0):,}<br>Segment: {cp.get('segment')}")
         # Only include nodes directly related to this customer
         related_nids = set()
         for r in self._rels:
@@ -340,7 +348,8 @@ class MemoryGraph:
                 add_node(key, "vehicle",
                          f"{p.get('make')} {p.get('model')}",
                          f"{p.get('year')} {p.get('make')} {p.get('model')}<br>"
-                         f"PKR {(p.get('price') or 0):,} · {p.get('colour')} · {p.get('body_type')}<br>"
+                         f"${(p.get('price') or 0):,} · {(p.get('mileage') or 0):,} miles · "
+                         f"{p.get('title_status') or ''} title · {p.get('colour')} · {p.get('body_type')}<br>"
                          f"Status: {p.get('status')}")
             elif "Ticket" in labels:
                 key = f"t:{p.get('id')}"
@@ -435,13 +444,13 @@ class MemoryGraph:
             # budget score (0-40)
             if price <= budget:
                 b_score = 40
-                b_reason = f"within budget (PKR {budget:,})"
+                b_reason = f"within budget (${budget:,})"
             elif price <= budget * 1.15:
                 b_score = 20
-                b_reason = f"slightly over budget (PKR {budget:,})"
+                b_reason = f"slightly over budget (${budget:,})"
             else:
                 b_score = 0
-                b_reason = f"over budget (PKR {budget:,})"
+                b_reason = f"over budget (${budget:,})"
             # interest score (0-40): past views/interest in same body_type/make
             i_score, i_reasons = 0, []
             for _, vn in self._related(nid, "INTERESTED_IN", "out", "Vehicle"):
@@ -536,10 +545,11 @@ class MemoryGraph:
     # -- alert log (audit trail for SLA escalations) --------------------------
 
     def record_alert(self, event, ref_id, customer_name, customer_phone, staff,
-                     reason, outcome, http_status=0, message=""):
+                     reason, outcome, http_status=0, message="", recovery_draft=""):
         """Persist one escalation attempt. event: 'promise_overdue' |
         'callback_overdue'. outcome: 'webhook_sent' | 'webhook_preview' |
-        'webhook_failed'."""
+        'webhook_failed'. recovery_draft: customer-facing draft the manager
+        approves before sending."""
         al_id = f"AL-{int(time.time() * 1000)}"
         self._add_node("Alert", {"id": al_id, "event": event, "ref_id": ref_id,
                                  "customer_name": customer_name,
@@ -547,6 +557,7 @@ class MemoryGraph:
                                  "staff": staff, "reason": reason,
                                  "outcome": outcome, "http_status": http_status,
                                  "message": message,
+                                 "recovery_draft": recovery_draft or "",
                                  "created_at": int(time.time() * 1000)})
         return al_id
 
@@ -623,7 +634,7 @@ class MemoryGraph:
                 "model": p.get("model"), "year": p.get("year"),
                 "status": p.get("status"),
                 "last_service_date": last,
-                "service_interval_km": p.get("service_interval_km") or 5000,
+                "service_interval_miles": p.get("service_interval_miles") or 5000,
                 "owner_name": owner_name, "owner_phone": owner_phone,
                 "days_overdue": round(-days_left) if days_left < 0 else 0,
                 "due_in_days": round(days_left) if days_left >= 0 else 0,
@@ -697,109 +708,119 @@ class MemoryGraph:
     # -- seed (FICTIONAL demo data, mirrors app/seed.py) -----------------------
 
     def _seed(self):
-        self._add_node("Staff", {"name": "Sara Khan", "role": "sales_manager"})
-        self._add_node("Staff", {"name": "Bilal Ahmed", "role": "sales_agent"})
-        self._add_node("Staff", {"name": "Usman Tariq", "role": "service_advisor"})
+        # Velocity Motors — fictional US demo dealership (Eastern time).
+        # All seeded deadlines are sane business times in America/New_York.
+        from app import timeutil
+        ET = timeutil.tz_for("America/New_York")
+        biz = lambda d, h, m=0: timeutil.biz_ms(ET, d, h, m)  # noqa: E731
+
+        self._add_node("Staff", {"name": "Sarah Mitchell", "role": "sales_manager"})
+        self._add_node("Staff", {"name": "Jake Turner", "role": "sales_agent"})
+        self._add_node("Staff", {"name": "Ryan Brooks", "role": "service_advisor"})
 
         for topic, content in [
-            ("warranty", "All new vehicles include a 3-year / 60,000 km warranty. Extended warranty available up to 5 years."),
+            ("warranty", "All vehicles include a 3-year / 36,000-mile powertrain warranty. Extended warranty available up to 5 years."),
             ("return", "7-day exchange policy on certified pre-owned vehicles, no questions asked."),
-            ("financing", "In-house financing available: 20% down payment, up to 5-year terms, approval within 2 hours."),
-            ("test_drive", "Test drives are free and take 30 minutes. Bring your driving license."),
+            ("financing", "In-house financing available: 20% down payment, up to 72-month terms, approval within 2 hours."),
+            ("test_drive", "Test drives are free and take 30 minutes. Bring your driver's license."),
         ]:
             self._add_node("Policy", {"topic": topic, "content": content})
 
+        # (stock, make, model, year, price USD, status, colour, body, mileage mi, title)
         vehicles = [
-            ("VM-101", "Toyota", "Corolla", 2023, 2850000, "available", "white", "sedan"),
-            ("VM-102", "Honda", "Civic", 2024, 4200000, "available", "red", "sedan"),
-            ("VM-103", "Kia", "Sportage", 2023, 4950000, "available", "black", "suv"),
-            ("VM-104", "Suzuki", "Swift", 2022, 1950000, "available", "silver", "hatchback"),
-            ("VM-105", "Toyota", "Fortuner", 2024, 8900000, "available", "black", "suv"),
-            ("VM-106", "Honda", "City", 2021, 2400000, "sold", "grey", "sedan"),
-            ("VM-107", "Hyundai", "Tucson", 2023, 4800000, "available", "white", "suv"),
-            ("VM-108", "Toyota", "Yaris", 2022, 2300000, "available", "blue", "sedan"),
+            ("VM-101", "Toyota", "RAV4", 2021, 26500, "available", "black", "suv", 58200, "clean"),
+            ("VM-102", "Honda", "Civic", 2022, 21900, "available", "red", "sedan", 34100, "clean"),
+            ("VM-103", "Kia", "Sportage", 2021, 24900, "available", "black", "suv", 62400, "clean"),
+            ("VM-104", "Hyundai", "Tucson", 2020, 22700, "available", "white", "suv", 71900, "clean"),
+            ("VM-105", "Ford", "F-150", 2022, 41900, "available", "silver", "pickup", 48300, "clean"),
+            ("VM-106", "Honda", "Accord", 2019, 18900, "sold", "grey", "sedan", 88400, "clean"),
+            ("VM-107", "Honda", "CR-V", 2022, 29800, "available", "blue", "suv", 41300, "clean"),
+            ("VM-108", "Toyota", "Corolla", 2023, 20500, "available", "white", "sedan", 21900, "clean"),
+            ("VM-109", "Jeep", "Wrangler", 2020, 27900, "available", "green", "suv", 95600, "rebuilt"),
+            ("VM-110", "Nissan", "Rogue", 2023, 31500, "available", "silver", "suv", 28700, "clean"),
         ]
         # Service history (FICTIONAL): days since last service per vehicle.
-        # VM-106 overdue (sold to Ayesha — churn-risk demo), VM-101 due soon.
+        # VM-106 overdue (sold to Emily — churn-risk demo), VM-101 due soon.
         _now = int(time.time() * 1000)
         _D = 24 * 3600 * 1000
         _svc_days_ago = {"VM-101": 165, "VM-102": 40, "VM-103": 90, "VM-104": 20,
-                         "VM-105": 60, "VM-106": 210, "VM-107": 120, "VM-108": 10}
+                         "VM-105": 60, "VM-106": 210, "VM-107": 120, "VM-108": 10,
+                         "VM-109": 75, "VM-110": 30}
         vids = {}
-        for stock_no, make, model, year, price, status, colour, body_type in vehicles:
+        for stock_no, make, model, year, price, status, colour, body_type, mileage, title in vehicles:
             vids[stock_no] = self._add_node("Vehicle", {
                 "stock_no": stock_no, "make": make, "model": model,
                 "year": year, "price": price, "status": status,
                 "colour": colour, "body_type": body_type,
+                "mileage": mileage, "title_status": title,
                 "last_service_date": _now - _svc_days_ago[stock_no] * _D,
-                "service_interval_km": 5000})
+                "service_interval_miles": 5000})
 
         customers = [
-            ("Ahmed Raza", "+923001111111", 3000000, "mid"),
-            ("Fatima Noor", "+923002222222", 5000000, "premium"),
-            ("Danish Ali", "+923003333333", 2000000, "budget"),
-            ("Ayesha Malik", "+923004444444", 9000000, "premium"),
-            ("Hassan Sheikh", "+923005555555", 2500000, "mid"),
+            ("John Miller", "+16145550111", 30000, "mid"),
+            ("Sarah Johnson", "+12125550143", 45000, "premium"),
+            ("Mike Davis", "+13125550176", 22000, "budget"),
+            ("Emily Carter", "+14155550198", 65000, "premium"),
+            ("David Thompson", "+12145550120", 28000, "mid"),
         ]
         cids = {}
         for name, phone, budget, segment in customers:
             cids[phone] = self._add_node("Customer", {"name": name, "phone": phone,
                                                      "budget": budget, "segment": segment})
 
-        self._add_rel(cids["+923001111111"], vids["VM-101"], "INTERESTED_IN")
-        self._add_rel(cids["+923002222222"], vids["VM-103"], "VIEWED")
-        self._add_rel(cids["+923002222222"], vids["VM-107"], "VIEWED")
-        self._add_rel(cids["+923004444444"], vids["VM-106"], "OWNS")
+        self._add_rel(cids["+16145550111"], vids["VM-101"], "INTERESTED_IN")
+        self._add_rel(cids["+12125550143"], vids["VM-103"], "VIEWED")
+        self._add_rel(cids["+12125550143"], vids["VM-107"], "VIEWED")
+        self._add_rel(cids["+14155550198"], vids["VM-106"], "OWNS")
 
-        c1 = self._add_node("Conversation", {"timestamp": 1728500000000,
-                                             "summary": "Asked about Corolla financing options",
+        c1 = self._add_node("Conversation", {"timestamp": biz(-3, 10, 15),
+                                             "summary": "Asked about RAV4 financing options",
                                              "intent": "sales"})
-        self._add_rel(cids["+923001111111"], c1, "HAD")
-        c2 = self._add_node("Conversation", {"timestamp": 1728500001000,
+        self._add_rel(cids["+16145550111"], c1, "HAD")
+        c2 = self._add_node("Conversation", {"timestamp": biz(-2, 15, 45),
                                              "summary": "Complained about delayed service appointment",
                                              "intent": "service"})
-        self._add_rel(cids["+923004444444"], c2, "HAD")
+        self._add_rel(cids["+14155550198"], c2, "HAD")
 
         t1 = self._add_node("Ticket", {"id": "T-9001", "issue": "Service appointment delayed twice",
                                        "status": "open", "priority": "high",
                                        "stage": "diagnosing",
-                                       "created": 1728500002000})
-        self._add_rel(cids["+923004444444"], t1, "REPORTED")
-        t2 = self._add_node("Ticket", {"id": "T-9002", "issue": "Scratch on delivered Swift bumper",
+                                       "created": biz(-2, 16, 0)})
+        self._add_rel(cids["+14155550198"], t1, "REPORTED")
+        t2 = self._add_node("Ticket", {"id": "T-9002", "issue": "Scratch on delivered Corolla bumper",
                                        "status": "open", "priority": "normal",
                                        "stage": "received",
-                                       "created": 1728500003000})
-        self._add_rel(cids["+923003333333"], t2, "REPORTED")
+                                       "created": biz(-1, 11, 30)})
+        self._add_rel(cids["+13125550176"], t2, "REPORTED")
 
         # --- Callback promises (FICTIONAL): "nobody returns my calls" ----------
-        now = int(time.time() * 1000)
-        H = 3600 * 1000
-        self._add_node("Callback", {"id": "CB-1", "customer_phone": "+923001111111",
-                                    "customer_name": "Ahmed Raza", "staff": "Usman Tariq",
+        now_et = timeutil.now_in(ET)
+        cb2_due = biz(0, 16, 30) if now_et.hour < 16 else biz(1, 10, 0)
+        self._add_node("Callback", {"id": "CB-1", "customer_phone": "+16145550111",
+                                    "customer_name": "John Miller", "staff": "Ryan Brooks",
                                     "topic": "Service appointment confirmation",
-                                    "promised_at": now - 2 * H, "created_at": now - 5 * H,
+                                    "promised_at": biz(-1, 16, 0), "created_at": biz(-1, 9, 30),
                                     "status": "pending"})
-        self._add_node("Callback", {"id": "CB-2", "customer_phone": "+923002222222",
-                                    "customer_name": "Fatima Noor", "staff": "Bilal Ahmed",
+        self._add_node("Callback", {"id": "CB-2", "customer_phone": "+12125550143",
+                                    "customer_name": "Sarah Johnson", "staff": "Jake Turner",
                                     "topic": "Test drive follow-up (Sportage)",
-                                    "promised_at": now + 3 * H, "created_at": now - 1 * H,
+                                    "promised_at": cb2_due, "created_at": _now - 3600 * 1000,
                                     "status": "pending"})
-        self._add_node("Callback", {"id": "CB-3", "customer_phone": "+923003333333",
-                                    "customer_name": "Danish Ali", "staff": "Usman Tariq",
+        self._add_node("Callback", {"id": "CB-3", "customer_phone": "+13125550176",
+                                    "customer_name": "Mike Davis", "staff": "Ryan Brooks",
                                     "topic": "Warranty claim update",
-                                    "promised_at": now - 26 * H, "created_at": now - 30 * H,
-                                    "status": "done", "done_at": now - 25 * H,
+                                    "promised_at": biz(-2, 14, 0), "created_at": biz(-3, 10, 0),
+                                    "status": "done", "done_at": biz(-2, 13, 40),
                                     "done_on_time": True})
 
-        # --- Staff promises (FICTIONAL): "promised a spare key, 24 days..." ---
-        D = 24 * H
-        self._add_node("Promise", {"id": "PR-1", "customer_phone": "+923004444444",
-                                   "customer_name": "Ayesha Malik", "staff": "Bilal Ahmed",
-                                   "promise": "Spare key will be couriered to customer",
-                                   "deadline_at": now - 5 * D, "created_at": now - 10 * D,
-                                   "status": "pending"})
-        self._add_node("Promise", {"id": "PR-2", "customer_phone": "+923003333333",
-                                   "customer_name": "Danish Ali", "staff": "Usman Tariq",
+        # --- Staff promises (FICTIONAL): "promised a spare key, still waiting" ---
+        self._add_node("Promise", {"id": "PR-1", "customer_phone": "+14155550198",
+                                   "customer_name": "Emily Carter", "staff": "Jake Turner",
+                                   "promise": "Spare key will be shipped to customer",
+                                   "deadline_at": biz(-5, 17, 0), "created_at": biz(-10, 10, 0),
+                                   "status": "pending", "source": "staff", "callback_id": ""})
+        self._add_node("Promise", {"id": "PR-2", "customer_phone": "+13125550176",
+                                   "customer_name": "Mike Davis", "staff": "Ryan Brooks",
                                    "promise": "Bumper scratch repair completed by Friday",
-                                   "deadline_at": now + 2 * D, "created_at": now - 1 * D,
-                                   "status": "pending"})
+                                   "deadline_at": biz(2, 17, 0), "created_at": biz(-1, 11, 0),
+                                   "status": "pending", "source": "staff", "callback_id": ""})

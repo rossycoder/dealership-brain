@@ -191,6 +191,7 @@ def _public_account(a):
 
 def _public_workspace(w):
     out = dict(w)
+    out.setdefault("timezone", "America/New_York")
     if out.get("plan") == "trial":
         elapsed = (int(time.time()) - out["created_at"]) // 86400
         out["trial_days_left"] = max(0, out.get("trial_days", TRIAL_DAYS) - elapsed)
@@ -199,8 +200,9 @@ def _public_workspace(w):
     return out
 
 
-def create_account(owner_name, email, password, dealership_name):
+def create_account(owner_name, email, password, dealership_name, timezone=None):
     """Create account + workspace. Returns (result_dict, None) or (None, error)."""
+    from .timeutil import DEFAULT_TIMEZONE, valid_timezone
     email = (email or "").strip().lower()
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
         return None, "valid email required"
@@ -208,6 +210,10 @@ def create_account(owner_name, email, password, dealership_name):
         return None, "password must be at least 8 characters"
     if not (dealership_name or "").strip():
         return None, "dealership name required"
+    tz_name = (timezone or "").strip()
+    if tz_name and not valid_timezone(tz_name):
+        return None, "unknown timezone"
+    tz_name = tz_name or DEFAULT_TIMEZONE
     with _lock:
         if email in _accounts:
             return None, "an account with this email already exists"
@@ -217,6 +223,7 @@ def create_account(owner_name, email, password, dealership_name):
             "slug": slug, "name": dealership_name.strip(),
             "owner_email": email, "plan": "trial",
             "created_at": int(time.time()), "trial_days": TRIAL_DAYS,
+            "timezone": tz_name,
         }
         _accounts[email] = {
             "name": (owner_name or "").strip(), "email": email,
@@ -284,3 +291,12 @@ def workspace_for_slug(slug):
             _workspaces[slug] = rec
             ws = rec
     return _public_workspace(ws) if ws else None
+
+
+def workspace_timezone(slug):
+    """The workspace's IANA timezone name (demo defaults to America/New_York)."""
+    from .timeutil import DEFAULT_TIMEZONE
+    if not slug or slug == "demo":
+        return DEFAULT_TIMEZONE
+    ws = workspace_for_slug(slug)
+    return (ws or {}).get("timezone") or DEFAULT_TIMEZONE
