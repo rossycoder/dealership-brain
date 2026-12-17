@@ -51,7 +51,8 @@ _INTENT_PATTERNS = [
     ("service", [r"\b(service|repair|maintain|oil|brake|appointment|workshop|dent|scratch|warranty claim)"]),
     ("policy", [r"\b(policy|policies|warranty|return|exchange|refund)"]),
     ("finance", [r"\b(financ|emi|loan|installment|down\s?payment)"]),
-    ("sales", [r"\b(price|buy|purchase|car|vehicle|suv|sedan|book|test drive|cost)"]),
+    ("sales", [r"\b(price|buy|purchase|car|vehicle|suv|sedan|book|test drive|cost|want|looking|interested|show me|budget)",
+               r"\$\s*\d"] ),
 ]
 
 _NAME_RE = re.compile(r"\b(?:i am|i'm|my name is|this is)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)")

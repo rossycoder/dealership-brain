@@ -25,24 +25,40 @@ def _budget_from_text(text: str) -> int | None:
     t = text.lower()
     # Strip mileage figures so "80,000 miles" is never read as a budget.
     t = re.sub(r"\d[\d,]*\s*(?:k\s*)?(?:miles?|mi\b|km\b)", " ", t)
-    m = re.search(r"\$\s*(\d[\d,]*)\s*(k)?", t)
+    m = re.search(r"\$\s*(\d[\d,]*)\s*(k)?(?![a-z])", t)
     if m:
         val = int(m.group(1).replace(",", ""))
         if m.group(2):
             val *= 1_000
         return val
-    m = re.search(r"(\d[\d,]*)\s*(k|lakh|lac|million)?", t)
-    if not m:
-        return None
-    val = int(m.group(1).replace(",", ""))
-    unit = m.group(2)
-    if unit == "k":
-        val *= 1_000
-    elif unit in ("lakh", "lac"):
-        return int(val * 100_000 / USD_TO_PKR)
-    elif unit == "million":
-        val *= 1_000_000
-    return val if val >= 1_000 else None
+    # Bare numbers: a 4-digit vehicle year ("2022 Honda CR-V") is NOT a
+    # budget. Accept a number only with money context ("under/below/
+    # budget/max/up to …", "… dollars"), a k/lakh/million unit, or when
+    # it is not a plausible model year.
+    money_ctx = re.compile(
+        r"(under|below|budget|max|up to|less than|within|around|approx|"
+        r"spend|afford|price|range)\W{0,12}$")
+    for m in re.finditer(r"(\d[\d,]*)\s*(k|lakh|lac|million)?(?![a-z])", t):
+        raw = m.group(1)
+        val = int(raw.replace(",", ""))
+        unit = m.group(2)
+        if unit == "k":
+            return val * 1_000
+        if unit in ("lakh", "lac"):
+            return int(val * 100_000 / USD_TO_PKR)
+        if unit == "million":
+            return val * 1_000_000
+        if val < 1_000:
+            continue
+        is_year = "," not in raw and len(raw) == 4 and 1990 <= val <= 2035
+        if is_year:
+            before = t[max(0, m.start() - 24):m.start()]
+            after = t[m.end():m.end() + 12]
+            if money_ctx.search(before) or re.match(r"\s*(dollars?|usd)\b", after):
+                return val
+            continue  # model year, not money — keep scanning
+        return val
+    return None
 
 
 _BODY_TYPES = ["suv", "sedan", "hatchback", "coupe", "pickup", "van", "crossover"]
