@@ -115,6 +115,147 @@ def triage(message: str) -> tuple[str, str]:
 # filters re-uses the last ones, and alternatives are always labeled.
 _LAST_FILTERS: dict[str, dict] = {}
 
+# Pending test-drive offers persist per phone so the NEXT message ("1pm",
+# "yes, book it") can complete the booking instead of re-listing cars.
+# {phone: {"vehicles": [vehicle dicts], "date": "YYYY-MM-DD",
+#          "date_label": "Saturday, Dec 20", "slots": ["10:00 AM", ...]}}
+_PENDING_TESTDRIVE: dict[str, dict] = {}
+_OFFERED_SLOTS = ["10:00 AM", "1:00 PM", "4:00 PM"]
+
+
+def _slot_key(slot: str) -> tuple[int, int]:
+    """'1:00 PM' -> (13, 0)."""
+    import re
+    m = re.match(r"(\d{1,2}):(\d{2})\s*(AM|PM)", slot.strip(), re.I)
+    h, mi, mer = int(m.group(1)), int(m.group(2)), m.group(3).upper()
+    if mer == "PM" and h != 12:
+        h += 12
+    if mer == "AM" and h == 12:
+        h = 0
+    return h, mi
+
+
+def _parse_slot_pick(message: str, slots: list[str]) -> str | None:
+    """The offered slot the customer named ('1pm', 'at 4', 'the second
+    one', 'earliest'), else None."""
+    import re
+    t = message.lower()
+    by_key = {_slot_key(s): s for s in slots}
+    for m in re.finditer(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", t):
+        h = int(m.group(1))
+        mi = int(m.group(2) or 0)
+        mer = (m.group(3) or "").lower()
+        if mer == "pm" and h != 12:
+            h += 12
+        elif mer == "am" and h == 12:
+            h = 0
+        elif not mer and m.group(2) is None and 1 <= h <= 7:
+            h += 12  # bare 'at 1' / 'at 4' reads as PM, like callback times
+        if (h, mi) in by_key:
+            return by_key[(h, mi)]
+    if re.search(r"\b(first|earliest)\b", t):
+        return slots[0]
+    if re.search(r"\bsecond\b", t) and len(slots) > 1:
+        return slots[1]
+    if re.search(r"\b(third|latest|last)\b", t):
+        return slots[-1]
+    return None
+
+
+_AFFIRM_RE = None  # compiled lazily below
+
+
+def _is_affirmation(message: str) -> bool:
+    import re
+    return bool(re.search(
+        r"\b(yes|yeah|yep|sure|ok|okay|book|confirm|please|go ahead|"
+        r"sounds good|perfect|great|do it|that works|works for me)\b",
+        message.lower()))
+
+
+def _looks_like_new_query(message: str) -> bool:
+    """Fresh shopping signals — a message carrying these is a new search,
+    not a slot confirmation (unless it also names a slot)."""
+    import re
+    t = message.lower()
+    return bool(re.search(
+        r"(\$|\bunder\b|\bmiles?\b|\bsuv\b|\bsedan\b|\bshow me\b|\bwhat about\b|"
+        r"\bprice\b|\bcheaper\b|\banother\b|\bmore options\b|\bbudget\b)", t))
+
+
+def _pick_vehicle(message: str, vehicles: list[dict]) -> dict:
+    """The candidate vehicle the customer named (make/model), else first."""
+    t = message.lower()
+    for v in vehicles:
+        for word in (v.get("model") or "", v.get("make") or ""):
+            if word and word.lower() in t:
+                return v
+    return vehicles[0]
+
+
+def _vehicle_label(v: dict) -> str:
+    return f"{v.get('year')} {v.get('make')} {v.get('model')}".strip()
+
+
+def _complete_testdrive_booking(graph, phone, name, pending, slot, vehicle,
+                                lang, tz):
+    """Book the test drive and build the confirmation. Returns
+    (reply_suffix, action, booked). On a taken slot, offers the remaining
+    slots and keeps the offer pending."""
+    zone = timeutil.now_in(tz).strftime("%Z")
+    res = G.book_testdrive(graph, phone, name, vehicle.get("stock_no"),
+                           pending["date"], slot)
+    label = _vehicle_label(vehicle)
+    if res.get("ok"):
+        _PENDING_TESTDRIVE.pop(phone, None)
+        if lang == "ur":
+            suffix = (f"\n\nHo gaya! Aap ki test drive book ho gayi hai: "
+                      f"{label}, {pending['date_label']} ko {slot} {zone} "
+                      f"(booking {res['id']}). Hum gari tayyar rakhenge — "
+                      f"milte hain!")
+        else:
+            suffix = (f"\n\nBooked! Your test drive is confirmed: {label} on "
+                      f"{pending['date_label']} at {slot} {zone} "
+                      f"(booking {res['id']}). We'll have it ready for you — "
+                      f"see you then!")
+        return suffix, (f"booked test drive {res['id']}: {label} on "
+                        f"{pending['date']} at {slot}"), True
+    remaining = [s for s in pending["slots"] if s != slot]
+    pending["slots"] = remaining
+    if remaining:
+        offer = ", ".join(remaining)
+        if lang == "ur":
+            suffix = (f"\n\nMaazrat, {slot} wala slot {label} ke liye book ho "
+                      f"chuka hai. Ye slots baqi hain: {offer} {zone} — "
+                      f"konsa book karun?")
+        else:
+            suffix = (f"\n\nSorry — the {slot} slot for the {label} is "
+                      f"already taken. Still open: {offer} {zone}. "
+                      f"Want me to book one of those?")
+        return suffix, f"test-drive slot {slot} taken; offered {offer}", False
+    _PENDING_TESTDRIVE.pop(phone, None)
+    suffix = ("\n\nMaazrat, is Saturday ke tamam slots book ho chuke hain — "
+              "agla Saturday try karen?" if lang == "ur" else
+              "\n\nSorry — every slot this Saturday is taken for that "
+              "vehicle. Want me to check next Saturday?")
+    return suffix, "all offered test-drive slots taken", False
+
+
+def _detect_testdrive_booking(message: str, phone: str):
+    """(slot, vehicle) when this message confirms a pending test-drive
+    offer: it names an offered slot, or affirms ('yes, book it') without
+    starting a new search. A bare affirmation books the first slot.
+    Returns None otherwise."""
+    pending = _PENDING_TESTDRIVE.get(phone)
+    if not pending or not pending.get("vehicles"):
+        return None
+    slot = _parse_slot_pick(message, pending["slots"])
+    if slot:
+        return slot, _pick_vehicle(message, pending["vehicles"])
+    if _is_affirmation(message) and not _looks_like_new_query(message):
+        return pending["slots"][0], _pick_vehicle(message, pending["vehicles"])
+    return None
+
 
 def sales_agent(graph, phone: str, name: str, message: str, customer: dict | None,
                 returning: bool = False, lang: str = "en", tz=None) -> AgentResult:
@@ -170,16 +311,33 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
                   if lang == "ur"
                   else "\n\nI'm using a budget of ${:,} — tell me if that's off.".format(budget))
     # Weekend test-drive offer: deterministic, in the workspace timezone.
+    # The offer is stored per phone so the customer's next message can
+    # complete the booking; if THIS message already names a slot
+    # ("book the RAV4 Saturday 1pm"), book it right away.
+    td_actions = []
     if wants_test_drive and (vehicles or alternatives):
         sat = timeutil.next_saturday(tz)
         sat_label = f"Saturday, {sat.strftime('%b')} {sat.day}"
         zone = timeutil.now_in(tz).strftime("%Z")
-        if lang == "ur":
+        pending = {"vehicles": vehicles or alternatives,
+                   "date": sat.isoformat(), "date_label": sat_label,
+                   "slots": list(_OFFERED_SLOTS)}
+        _PENDING_TESTDRIVE[phone] = pending
+        picked = _parse_slot_pick(message, pending["slots"])
+        if picked:
+            suffix, action, _booked = _complete_testdrive_booking(
+                graph, phone, name, pending, picked,
+                _pick_vehicle(message, pending["vehicles"]), lang, tz)
+            reply += suffix
+            td_actions.append(action)
+        elif lang == "ur":
             reply += (f"\n\nTest drive ke liye is {sat_label} ko 10:00 AM, 1:00 PM aur "
                       f"4:00 PM {zone} ke slots available hain — konsa book karun?")
+            td_actions.append("offered weekend test-drive slots")
         else:
             reply += (f"\n\nFor a test drive, we have slots this {sat_label} at 10:00 AM, "
                       f"1:00 PM and 4:00 PM {zone} — want me to book one?")
+            td_actions.append("offered weekend test-drive slots")
     if no_match:
         actions = [f"no {desc} vehicles found within budget ${budget:,} (honest no-match)"]
         if alternatives:
@@ -187,8 +345,8 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
     else:
         actions = [f"recommended {len(vehicles)} vehicles within budget ${budget:,}" +
                    (f" matching {desc}" if desc else "")]
-    if wants_test_drive:
-        actions.append("offered weekend test-drive slots")
+    if td_actions:
+        actions.extend(td_actions)
     return AgentResult(agent="sales", reply=reply, provider=provider,
                        context_used={"vehicles": len(vehicles),
                                      "past_conversations": len(history["conversations"]),
@@ -342,7 +500,7 @@ def _parse_clock_time(text: str):
 
 
 def _parse_callback_when(message: str, now: _dt):
-    """Parse the requested callback time -> (datetime, label | None).
+    """Parse the requested callback time -> (datetime, label | None, rolled_from | None).
 
     `now` must be timezone-aware in the WORKSPACE timezone; every date and
     clock decision ("today", "tomorrow", "3 PM") is made in that zone, and
@@ -354,6 +512,11 @@ def _parse_callback_when(message: str, now: _dt):
     with no clock time books 10:00 AM that day; NO time at all -> +2h (the
     manual form's default, CallbackIn.promised_in_hours = 2.0). When the
     label is None the caller builds it from the datetime.
+
+    `rolled_from` is the originally-requested datetime when it had already
+    passed and the booking rolled to a later day — the confirmation must
+    say so out loud ("3:00 PM EST today has passed, so I've booked
+    tomorrow…"), never roll silently.
     """
     t = message.lower()
     m = _re.search(r"\bin\s+(\d+)\s*(hours?|hrs?|minutes?|mins?)\b", t)
@@ -362,7 +525,7 @@ def _parse_callback_when(message: str, now: _dt):
         is_hours = m.group(2).startswith("h")
         delta = _td(hours=n) if is_hours else _td(minutes=n)
         unit = "hour" if is_hours else "minute"
-        return now + delta, f"in {n} {unit}{'s' if n != 1 else ''}"
+        return now + delta, f"in {n} {unit}{'s' if n != 1 else ''}", None
     clock = _parse_clock_time(t)
     hour, minute = clock if clock else (10, 0)
     base = None
@@ -379,12 +542,30 @@ def _parse_callback_when(message: str, now: _dt):
                 break
     if base is None:
         if clock is None:
-            return now + _td(hours=2), None
+            return now + _td(hours=2), None, None
         base = now.date()
     when = _dt(base.year, base.month, base.day, hour, minute, tzinfo=now.tzinfo)
+    rolled_from = None
     if when <= now:
+        rolled_from = when
         when += _td(days=7) if weekday_named else _td(days=1)
-    return when, None
+    return when, None, rolled_from
+
+
+def _rollover_note(rolled_from, now, lang="en"):
+    """Plain-words explanation for a rolled deadline, e.g.
+    '3:00 PM EST today has passed'. None when nothing rolled."""
+    if rolled_from is None:
+        return None
+    clock = timeutil.clock_label(rolled_from)
+    if rolled_from.date() == now.date():
+        day_en, day_ur = "today", "aaj"
+    else:
+        day_en = f"on {rolled_from.strftime('%A')}"
+        day_ur = rolled_from.strftime('%A')
+    if lang == "ur":
+        return f"{day_ur} {clock} guzar chuka hai"
+    return f"{clock} {day_en} has passed"
 
 
 def _when_label(when: _dt, now: _dt) -> str:
@@ -392,25 +573,27 @@ def _when_label(when: _dt, now: _dt) -> str:
 
 
 def _detect_callback(message: str, tz=None):
-    """(promised_datetime, when_label) if the message asks for a callback.
+    """(promised_datetime, when_label, rolled_from) if the message asks
+    for a callback.
 
     Strong phrases ('call me back', 'call back', 'callback', 'give me a
     call', 'ring me back') always count. A bare 'call me' counts only with
     a time expression too — so 'call me Alex' (a name statement) is NOT a
     callback request. Returns None when it is not a callback request.
-    Times are read in the workspace timezone `tz`.
+    Times are read in the workspace timezone `tz`. `rolled_from` is the
+    requested time when it had already passed (see _parse_callback_when).
     """
     tz = tz or timeutil.tz_for(None)
     if _CALLBACK_STRONG_RE.search(message):
         now = timeutil.now_in(tz)
-        when, label = _parse_callback_when(message, now)
-        return when, label or _when_label(when, now)
+        when, label, rolled_from = _parse_callback_when(message, now)
+        return when, label or _when_label(when, now), rolled_from
     if _CALLBACK_WEAK_RE.search(message) and (
             _parse_clock_time(message.lower())
             or _CALLBACK_TIME_HINT_RE.search(message)):
         now = timeutil.now_in(tz)
-        when, label = _parse_callback_when(message, now)
-        return when, label or _when_label(when, now)
+        when, label, rolled_from = _parse_callback_when(message, now)
+        return when, label or _when_label(when, now), rolled_from
     return None
 
 
@@ -458,7 +641,7 @@ def handle_message(graph, phone: str, name: str, message: str,
     # deterministic — the drafting agents cannot refuse it.
     detected = _detect_callback(message, tz)
     if detected:
-        when_dt, when_label = detected
+        when_dt, when_label, rolled_from = detected
         topic = _callback_topic(message)
         promised_ms = timeutil.to_ms(when_dt)
         cb_id = G.add_callback(graph, phone, display_name, _CALLBACK_STAFF,
@@ -472,14 +655,22 @@ def handle_message(graph, phone: str, name: str, message: str,
         pr_id = G.add_promise(graph, phone, display_name, _CALLBACK_STAFF,
                               promise_text, promised_ms,
                               source="chat", callback_id=cb_id)
+        # A requested time that already passed rolls to a later day — say
+        # so plainly instead of silently booking a different day.
+        roll_note = _rollover_note(rolled_from, timeutil.now_in(tz), lang)
         if lang == "ur":
-            reply = (f"Pakka {display_name}, hum aap ko {when_label} call back "
-                     f"karenge" + (f" — {topic} ke baray me" if topic else "")
+            reply = (f"Pakka {display_name}, "
+                     + (f"{roll_note}, is liye hum aap ko {when_label} call back "
+                        f"karenge" if roll_note else
+                        f"hum aap ko {when_label} call back karenge")
+                     + (f" — {topic} ke baray me" if topic else "")
                      + f". Aap ki callback request note ho gayi hai ({cb_id}) "
                      + f"aur Promise tracker me bhi darj hai ({pr_id}).")
         else:
-            reply = (f"Confirmed, {display_name}! We'll call you back "
-                     f"{when_label}" + (f" about {topic}" if topic else "")
+            reply = (f"Confirmed, {display_name}! "
+                     + (f"{roll_note}, so I've booked {when_label}"
+                        if roll_note else f"We'll call you back {when_label}")
+                     + (f" about {topic}" if topic else "")
                      + f". Your callback is logged ({cb_id}) and tracked as "
                      + f"a promise ({pr_id}) due {when_label}.")
         G.record_conversation(graph, phone, display_name,
@@ -494,9 +685,41 @@ def handle_message(graph, phone: str, name: str, message: str,
                              "promise_id": pr_id,
                              "promised_at": when_dt.isoformat(),
                              "promised_at_local": timeutil.fmt_ms(promised_ms, tz),
+                             "rolled_from": (rolled_from.isoformat()
+                                             if rolled_from else None),
                              "timezone": str(tz)},
             "actions_taken": [f"created callback {cb_id} due {when_label}",
-                              f"tracked as promise {pr_id} in the Promise tracker"],
+                              f"tracked as promise {pr_id} in the Promise tracker"]
+                             + ([f"requested time had passed — explained the "
+                                 f"roll to {when_label}"] if roll_note else []),
+            "returning_customer": returning,
+            "lang": lang,
+            "timezone": str(tz),
+        }
+
+    # Test-drive confirmation BEFORE triage: "1pm" or "yes, book it" after
+    # a slot offer completes the booking instead of re-listing cars.
+    td_pick = _detect_testdrive_booking(message, phone)
+    if td_pick:
+        slot, vehicle = td_pick
+        pending = _PENDING_TESTDRIVE[phone]
+        suffix, action, booked = _complete_testdrive_booking(
+            graph, phone, display_name, pending, slot, vehicle, lang, tz)
+        reply = (f"Perfect, {display_name}!" if lang != "ur"
+                 else f"Bohat khoob, {display_name}!") + suffix
+        G.record_conversation(graph, phone, display_name,
+                              summary=message[:140], intent="testdrive")
+        return {
+            "intent": "testdrive",
+            "triage_provider": "heuristic",
+            "agent": "sales",
+            "reply": reply,
+            "llm_provider": "heuristic",
+            "context_used": {"testdrive_booked": booked,
+                             "vehicle": _vehicle_label(vehicle),
+                             "date": pending["date"], "slot": slot,
+                             "timezone": str(tz)},
+            "actions_taken": [action],
             "returning_customer": returning,
             "lang": lang,
             "timezone": str(tz),

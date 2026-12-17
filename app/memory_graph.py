@@ -7,6 +7,7 @@ demo still works. Same data model, same helper-function interface.
 All data is FICTIONAL demo data (mirrors app/seed.py).
 """
 import time
+import uuid
 
 
 def _veh_dict(n):
@@ -550,7 +551,7 @@ class MemoryGraph:
         'callback_overdue'. outcome: 'webhook_sent' | 'webhook_preview' |
         'webhook_failed'. recovery_draft: customer-facing draft the manager
         approves before sending."""
-        al_id = f"AL-{int(time.time() * 1000)}"
+        al_id = f"AL-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
         self._add_node("Alert", {"id": al_id, "event": event, "ref_id": ref_id,
                                  "customer_name": customer_name,
                                  "customer_phone": customer_phone,

@@ -139,9 +139,22 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .tools{padding:16px 18px;display:flex;flex-direction:column;gap:10px;animation:rise .6s .18s ease both}
 .tools .btn.ghost{width:100%;text-align:left;display:flex;align-items:center;gap:10px}
 .tools .btn.ghost svg{flex:none}
-.tabs{display:flex;gap:6px;padding:12px 14px 0}
-.tab{flex:1;text-align:center;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--faint);
-  padding:10px 4px;cursor:pointer;border-bottom:2px solid transparent;transition:.2s}
+/* Tab strip: horizontally scrollable at every width so no manager tab is
+   ever clipped off-panel; edge fade + arrow buttons make the scroll
+   discoverable. */
+.tabwrap{position:relative}
+.tabs{display:flex;gap:6px;padding:12px 34px 0;overflow-x:auto;scroll-behavior:smooth;
+  scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
+.tabs::-webkit-scrollbar{height:4px}
+.tabs::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:4px}
+.tab{flex:0 0 auto;white-space:nowrap;text-align:center;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--faint);
+  padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent;transition:.2s}
+.tabnav{position:absolute;top:6px;z-index:2;width:28px;height:34px;border-radius:9px;border:1px solid var(--line);
+  background:rgba(13,20,38,.92);color:var(--txt);font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.tabnav:hover{border-color:var(--cy)}
+.tabnav.prev{left:4px}.tabnav.next{right:4px}
 .tab.on{color:var(--txt);border-color:var(--cy)}
 .pane{padding:14px 18px 18px;max-height:330px;overflow-y:auto;display:none;min-width:0}
 .pane.on{display:block;animation:fade .3s ease}
@@ -377,7 +390,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   .btn{padding:12px 17px;font-size:13.5px;border-radius:12px}
   .btn.mic{padding:12px 13px}
   .langbtn{padding:12px 11px;border-radius:12px}
-  .tabs{overflow-x:auto;padding:10px 10px 0;scrollbar-width:none}
+  .tabs{overflow-x:auto;padding:10px 34px 0;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}
   .tab{flex:none;padding:10px 12px;font-size:11px;min-height:40px;display:flex;align-items:center}
   .pane{max-height:58vh;max-height:58dvh;padding:12px 14px 16px}
@@ -756,7 +769,7 @@ table.cmp tr:last-child td{border-bottom:none}
     <button class="rolebtn" type="button" id="btnLogout" style="display:none" onclick="saasLogout()">Logout</button>
   </div>
 
-  <div class="demo" id="demoNotice">Demo data notice — dealership “Velocity Motors” and every customer, vehicle &amp; ticket shown here are <b>fictional</b>. The graph engine and agent logic are 100% real.</div>
+  <div class="demo" id="demoNotice">Demo data notice — dealership “Velocity Motors” and every customer, vehicle &amp; ticket shown here are <b>fictional</b>. The memory and assistant logic are 100% real.</div>
 
   <div class="demo" id="onboardBar" style="display:none;background:rgba(52,211,153,.07);border-color:rgba(52,211,153,.35)"></div>
 
@@ -792,41 +805,45 @@ table.cmp tr:last-child td{border-bottom:none}
       <div class="card tools" id="managerTools">
         <div class="card-h" style="border:none;padding:0 0 4px"><h3><span class="sg">Manager</span> tools</h3></div>
         <button class="btn ghost" onclick="showChurn()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 15l4-6 4 3 5-8"/></svg>Churn-risk report</button>
-        <button class="btn ghost" onclick="showStats()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7M18 6a3 3 0 100-6"/></svg>Graph stats <span style="color:var(--faint);font-size:11px">(live Cypher)</span></button>
+        <button class="btn ghost" onclick="showStats()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7M18 6a3 3 0 100-6"/></svg>What the brain remembers</button>
         <button class="btn ghost" onclick="showCallbacks()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>Callback SLA <span id="cbAlert" style="margin-left:auto"></span></button>
         <button class="btn ghost" onclick="showPromises()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Promise tracker <span id="prAlert" style="margin-left:auto"></span></button>
         <button class="btn ghost" onclick="showAlerts()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 004 0"/></svg>Alert log</button>
         <button class="btn ghost" onclick="showService()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.5 6.5a4 4 0 015.6-3.6l-3 3 1.4 2.6 3.5-.5a4 4 0 01-5 4.6L8 21.5a2.1 2.1 0 01-3-3l8.5-8.5a4 4 0 011-3.5z"/></svg>Service updates</button>
-        <button class="btn ghost" onclick="showNeighborhood()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5l7.5.3M7 8.3l3.6 7M16.4 10.2l-3 5.5"/></svg>Customer graph</button>
+        <button class="btn ghost" onclick="showNeighborhood()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5l7.5.3M7 8.3l3.6 7M16.4 10.2l-3 5.5"/></svg>Customer connections</button>
         <button class="btn ghost" onclick="showSmartMatch()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>Smart match</button>
         <button class="btn ghost" onclick="showLeaderboard()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM7 6H4a3 3 0 003 3M17 6h3a3 3 0 01-3 3"/></svg>Staff leaderboard</button>
         <button class="btn ghost" onclick="reseed()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-2.6-6.4M21 4v5h-5"/></svg>Reset demo data</button>
       </div>
       <div class="card">
-        <div class="tabs">
-          <div class="tab on" onclick="tab('trace',this)" data-role="manager">Trace</div>
-          <div class="tab" onclick="tab('callbacks',this)" data-role="manager">Callbacks</div>
-          <div class="tab" onclick="tab('promises',this)" data-role="manager">Promises</div>
-          <div class="tab" onclick="tab('alerts',this)" data-role="manager">Alerts</div>
-          <div class="tab" onclick="tab('service',this)" data-role="manager">Service</div>
-          <div class="tab" onclick="tab('churn',this)" data-role="manager">Churn</div>
-          <div class="tab" onclick="tab('graph',this)" data-role="manager">Graph</div>
-          <div class="tab" onclick="tab('map',this)" data-role="manager">Map</div>
-          <div class="tab" onclick="tab('match',this)" data-role="manager">Match</div>
-          <div class="tab" onclick="tab('team',this)" data-role="manager">Team</div>
-          <div class="tab" onclick="tab('trade',this)" data-role="customer">Trade</div>
-          <div class="tab" onclick="tab('drive',this)" data-role="customer">Drive</div>
-          <div class="tab" onclick="tab('finance',this)" data-role="customer">Finance</div>
-          <div class="tab" onclick="tab('memory',this)" data-role="customer">Memory</div>
+        <div class="tabwrap">
+          <button class="tabnav prev" type="button" aria-label="Scroll tabs left" onclick="scrollTabs(-1)">‹</button>
+          <div class="tabs" id="tabStrip">
+          <div class="tab on" onclick="tab('trace',this)" data-tab="trace" data-role="manager">Trace</div>
+          <div class="tab" onclick="tab('callbacks',this)" data-tab="callbacks" data-role="manager">Callbacks</div>
+          <div class="tab" onclick="tab('promises',this)" data-tab="promises" data-role="manager">Promises</div>
+          <div class="tab" onclick="tab('alerts',this)" data-tab="alerts" data-role="manager">Alerts</div>
+          <div class="tab" onclick="tab('service',this)" data-tab="service" data-role="manager">Service</div>
+          <div class="tab" onclick="tab('churn',this)" data-tab="churn" data-role="manager">Churn</div>
+          <div class="tab" onclick="tab('graph',this)" data-tab="graph" data-role="manager">Brain</div>
+          <div class="tab" onclick="tab('map',this)" data-tab="map" data-role="manager">Map</div>
+          <div class="tab" onclick="tab('match',this)" data-tab="match" data-role="manager">Match</div>
+          <div class="tab" onclick="tab('team',this)" data-tab="team" data-role="manager">Team</div>
+          <div class="tab" onclick="tab('trade',this)" data-tab="trade" data-role="customer">Trade</div>
+          <div class="tab" onclick="tab('drive',this)" data-tab="drive" data-role="customer">Drive</div>
+          <div class="tab" onclick="tab('finance',this)" data-tab="finance" data-role="customer">Finance</div>
+          <div class="tab" onclick="tab('memory',this)" data-tab="memory" data-role="customer">Memory</div>
+          </div>
+          <button class="tabnav next" type="button" aria-label="Scroll tabs right" onclick="scrollTabs(1)">›</button>
         </div>
         <div class="pane on scroll" id="pane-trace"><div id="trace" style="color:var(--dim);font-size:13px">A plain-English summary of what the assistant did appears here after your first message. Raw developer detail stays tucked away unless you open it.</div></div>
         <div class="pane scroll" id="pane-callbacks"><div id="cbBody" style="color:var(--dim);font-size:13px">Loading callbacks…</div></div>
         <div class="pane scroll" id="pane-promises"><div id="prBody" style="color:var(--dim);font-size:13px">Loading promises…</div></div>
         <div class="pane scroll" id="pane-alerts"><div id="alBody" style="color:var(--dim);font-size:13px">Run “🔔 Alert log” to see every escalation.</div></div>
         <div class="pane scroll" id="pane-service"><div id="svcBody" style="color:var(--dim);font-size:13px">Loading tickets…</div></div>
-        <div class="pane scroll" id="pane-churn"><div id="churnBody" style="color:var(--dim);font-size:13px">Run the churn-risk report to see customers the graph flags.</div></div>
-        <div class="pane scroll" id="pane-graph"><div id="graphBody" style="color:var(--dim);font-size:13px">Run “Graph stats” to query live node counts.</div></div>
-        <div class="pane scroll" id="pane-map"><div id="mapBody" style="color:var(--dim);font-size:13px">Pick a customer to see their live graph neighborhood.</div></div>
+        <div class="pane scroll" id="pane-churn"><div id="churnBody" style="color:var(--dim);font-size:13px">Run the churn-risk report to see customers who may be about to leave.</div></div>
+        <div class="pane scroll" id="pane-graph"><div id="graphBody" style="color:var(--dim);font-size:13px">See what the brain remembers — live counts of customers, vehicles, promises and more.</div></div>
+        <div class="pane scroll" id="pane-map"><div id="mapBody" style="color:var(--dim);font-size:13px">Pick a customer to see how they connect to vehicles, tickets and promises.</div></div>
         <div class="pane scroll" id="pane-match"><div id="matchBody" style="color:var(--dim);font-size:13px">Pick a new arrival to find matching customers.</div></div>
         <div class="pane scroll" id="pane-team"><div id="teamBody" style="color:var(--dim);font-size:13px">Loading staff leaderboard…</div></div>
         <div class="pane scroll" id="pane-trade"><div id="tradeBody" style="color:var(--dim);font-size:13px">Value your old car for trade-in.</div></div>
@@ -929,6 +946,39 @@ table.cmp tr:last-child td{border-bottom:none}
     <p class="mkt-note">Plus the customer side: 24/7 lead answers with memory across visits, test-drive booking, trade-in valuation, finance pre-check, and Smart Match follow-ups when new inventory lands.</p>
   </section>
 
+  <section class="mkt-sec reveal" id="mktPricing">
+    <p class="mkt-eyebrow">Pricing</p>
+    <h2>Pricing on the page — not behind a sales call.</h2>
+    <p class="lede">Most dealership AI makes you book a demo before it will tell you a price. Ours is right here, and the demo above is live and free to explore.</p>
+    <div class="plans">
+      <div class="plan"><h4>Free Trial</h4><div class="price">$0 <span>14 days</span></div>
+        <ul><li>All features unlocked</li><li>Your own private workspace</li><li>No card needed</li></ul>
+        <button class="btn" type="button" onclick="openAuth('signup')">Start free</button></div>
+      <div class="plan hot"><span class="plan-tag">The promise-tracking plan</span><h4>Care</h4><div class="price">$600 <span>USD/month</span></div>
+        <ul><li>Everything in Trial</li><li>Callback SLA + Promise Watch agents</li><li>Staff leaderboard &amp; alert log</li><li>Email support</li></ul>
+        <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
+      <div class="plan"><h4>Growth</h4><div class="price">$1,200 <span>USD/month</span></div>
+        <ul><li>Everything in Care</li><li>Smart Match + follow-up agent</li><li>Priority support</li><li>Monthly performance review</li></ul>
+        <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
+    </div>
+    <p class="mkt-note"><b>One-time setup: $1,500 USD</b> — done-for-you onboarding: we set up your inventory and your team. Activation is manual for now: start the trial and we arrange payment with you personally — <b>no card needed to start</b>. For comparison, full AI follow-up at the established platforms typically runs well above <b>$1,000/month</b> — and you still have to book a call to hear the price.<br><b>No contracts:</b> billing is month-to-month — cancel by email any time, keep access until the end of the month you’ve paid for, and nothing is charged after that. If your trial ends and you don’t pick a plan, you pay nothing. Details in the <a href="#mktFaq">FAQ</a> and <a href="#mktTerms">Terms &amp; Privacy</a> below.</p>
+  </section>
+
+  <section class="mkt-sec reveal" id="mktFaq">
+    <p class="mkt-eyebrow">FAQ</p>
+    <h2>Straight answers, before you pay anything.</h2>
+    <p class="lede">The questions every dealership owner asks first — answered plainly, including the uncomfortable ones.</p>
+    <div class="faq">
+      <details><summary>Is the price in USD? Any tax on top?</summary><p>Yes — all prices are in US dollars. Payment is arranged by email, so we confirm your exact total in writing before you pay anything, including any tax that applies to you.</p></details>
+      <details><summary>Is the $1,500 setup fee mandatory?</summary><p>It applies once, when you move from the free trial to a paid plan. It covers done-for-you onboarding: we set up your inventory and your team for you. It is not a monthly cost, and the trial itself has no setup fee.</p></details>
+      <details><summary>How do I cancel? What about refunds and contract length?</summary><p>There is no long-term contract — billing is month-to-month. Cancel by email at any time: you keep access until the end of the month you’ve paid for, and nothing is charged after that. The one-time setup fee covers onboarding work already done, so it isn’t refundable once onboarding is complete.</p></details>
+      <details><summary>What happens when my 14-day trial ends? Any usage limits?</summary><p>If you don’t choose a plan, nothing is charged. We keep your trial workspace for 30 days, then delete it. The trial includes all features and needs no card. We don’t publish usage caps (seats, leads or messages) at this early stage.</p></details>
+      <details><summary>How is my customer data kept private and secure?</summary><p>Every dealership gets its own private workspace. Your data is never shared with other dealerships and never sold. Passwords are stored hashed, never in plain text. Login is by email and password (at least 8 characters).</p></details>
+      <details><summary>What is the real contact email — and who supports me?</summary><p>Our email is <b>rozeena.careers031@gmail.com</b>. Support is founder-led: Rozeena, who built Dealership Brain, handles onboarding and support personally. Care includes email support; Growth includes priority email support.</p></details>
+      <details><summary>Does any real dealership use this yet? Can I get a reference?</summary><p>Not yet — Dealership Brain is new, and the first dealerships are being onboarded now. Our public demo (“Velocity Motors”) uses fictional data and says so openly. We can’t offer a customer reference today, but we’re happy to walk you through the product and answer anything by email.</p></details>
+    </div>
+  </section>
+
   <section class="mkt-sec partner reveal" id="partner">
     <div class="sec-head">
       <p class="mkt-eyebrow">Founding partner</p>
@@ -966,39 +1016,6 @@ table.cmp tr:last-child td{border-bottom:none}
       <a class="btn ghost" href="#demo">Try the live demo first</a>
     </div>
     <p class="mkt-note">Two or three sentences is enough: who you are, the dealers you can reach, and why missed callbacks are worth fixing. Replies come from the founder, personally.</p>
-  </section>
-
-  <section class="mkt-sec reveal" id="mktPricing">
-    <p class="mkt-eyebrow">Pricing</p>
-    <h2>Pricing on the page — not behind a sales call.</h2>
-    <p class="lede">Most dealership AI makes you book a demo before it will tell you a price. Ours is right here, and the demo above is live and free to explore.</p>
-    <div class="plans">
-      <div class="plan"><h4>Free Trial</h4><div class="price">$0 <span>14 days</span></div>
-        <ul><li>All features unlocked</li><li>Your own private workspace</li><li>No card needed</li></ul>
-        <button class="btn" type="button" onclick="openAuth('signup')">Start free</button></div>
-      <div class="plan hot"><span class="plan-tag">The promise-tracking plan</span><h4>Care</h4><div class="price">$600 <span>USD/month</span></div>
-        <ul><li>Everything in Trial</li><li>Callback SLA + Promise Watch agents</li><li>Staff leaderboard &amp; alert log</li><li>Email support</li></ul>
-        <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
-      <div class="plan"><h4>Growth</h4><div class="price">$1,200 <span>USD/month</span></div>
-        <ul><li>Everything in Care</li><li>Smart Match + follow-up agent</li><li>Priority support</li><li>Monthly performance review</li></ul>
-        <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
-    </div>
-    <p class="mkt-note"><b>One-time setup: $1,500 USD</b> — done-for-you onboarding: we set up your inventory and your team. Activation is manual for now: start the trial and we arrange payment with you personally — <b>no card needed to start</b>. For comparison, full AI follow-up at the established platforms starts around <b>$1,499–$1,995/month</b> — and you still have to book a call to hear it.<br><b>No contracts:</b> billing is month-to-month — cancel by email any time, keep access until the end of the month you’ve paid for, and nothing is charged after that. If your trial ends and you don’t pick a plan, you pay nothing. Details in the <a href="#mktFaq">FAQ</a> and <a href="#mktTerms">Terms &amp; Privacy</a> below.</p>
-  </section>
-
-  <section class="mkt-sec reveal" id="mktFaq">
-    <p class="mkt-eyebrow">FAQ</p>
-    <h2>Straight answers, before you pay anything.</h2>
-    <p class="lede">The questions every dealership owner asks first — answered plainly, including the uncomfortable ones.</p>
-    <div class="faq">
-      <details><summary>Is the price in USD? Any tax on top?</summary><p>Yes — all prices are in US dollars. Payment is arranged by email, so we confirm your exact total in writing before you pay anything, including any tax that applies to you.</p></details>
-      <details><summary>Is the $1,500 setup fee mandatory?</summary><p>It applies once, when you move from the free trial to a paid plan. It covers done-for-you onboarding: we set up your inventory and your team for you. It is not a monthly cost, and the trial itself has no setup fee.</p></details>
-      <details><summary>How do I cancel? What about refunds and contract length?</summary><p>There is no long-term contract — billing is month-to-month. Cancel by email at any time: you keep access until the end of the month you’ve paid for, and nothing is charged after that. The one-time setup fee covers onboarding work already done, so it isn’t refundable once onboarding is complete.</p></details>
-      <details><summary>What happens when my 14-day trial ends? Any usage limits?</summary><p>If you don’t choose a plan, nothing is charged. We keep your trial workspace for 30 days, then delete it. The trial includes all features and needs no card. We don’t publish usage caps (seats, leads or messages) at this early stage.</p></details>
-      <details><summary>How is my customer data kept private and secure?</summary><p>Every dealership gets its own private workspace. Your data is never shared with other dealerships and never sold. Passwords are stored hashed, never in plain text. Login is by email and password (at least 8 characters).</p></details>
-      <details><summary>What is the real contact email — and who supports me?</summary><p>Our email is <b>rozeena.careers031@gmail.com</b>. Support is founder-led: Rozeena, who built Dealership Brain, handles onboarding and support personally. Care includes email support; Growth includes priority email support.</p></details>
-      <details><summary>Does any real dealership use this yet? Can I get a reference?</summary><p>Not yet — Dealership Brain is new, and the first dealerships are being onboarded now. Our public demo (“Velocity Motors”) uses fictional data and says so openly. We can’t offer a customer reference today, but we’re happy to walk you through the product and answer anything by email.</p></details>
-    </div>
   </section>
 
   <section class="mkt-sec reveal" id="mktTerms">
@@ -1075,9 +1092,12 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3800);}
 function tab(name,el){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));el.classList.add('on');
-  document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));$('pane-'+name).classList.add('on');}
-function goTab(name){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.textContent.toLowerCase()===name));
+  document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));$('pane-'+name).classList.add('on');
+  el.scrollIntoView({behavior:'smooth',inline:'nearest',block:'nearest'});}
+function goTab(name){document.querySelectorAll('.tab').forEach(x=>{const on=x.dataset.tab===name;x.classList.toggle('on',on);
+  if(on)x.scrollIntoView({behavior:'smooth',inline:'nearest',block:'nearest'});});
   document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.id==='pane-'+name));}
+function scrollTabs(dir){const strip=$('tabStrip');if(strip)strip.scrollBy({left:dir*220,behavior:'smooth'});}
 
 /* ---------- workspace timezone ----------
    Deadlines are stored as UTC epoch ms; every rendered time uses the
@@ -1285,7 +1305,7 @@ function micToggle(){
 }
 
 async function showChurn(){
-  goTab('churn');const b=$('churnBody');b.innerHTML='<span class="spin" style="border-top-color:var(--bad)"></span> querying graph…';
+  goTab('churn');const b=$('churnBody');b.innerHTML='<span class="spin" style="border-top-color:var(--bad)"></span> checking customer history…';
   try{
     const j=await (await fetch('/api/churn')).json();
     setTrace('Churn-risk check',[['Customers flagged',String(j.count||0)],
@@ -1297,17 +1317,17 @@ async function showChurn(){
   }catch(e){b.textContent='Failed: '+e.message;toast('Churn report failed: '+e.message);}
 }
 async function showStats(){
-  goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> running Cypher…';
+  goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> checking the memory…';
   try{
     const j=await (await fetch('/api/graph/stats')).json();
-    setTrace('Graph stats',[['Source','Live node counts from the graph']],j);
+    setTrace('What the brain remembers',[['Source','Live counts from the brain’s memory']],j);
     const rows=Object.entries(j.counts||{}).sort((a,b2)=>b2[1]-a[1]);
     b.innerHTML=rows.length?rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`).join('')
-      :'<div style="color:var(--dim)">Graph is empty — press “Reset demo data”.</div>';
-  }catch(e){b.textContent='Failed: '+e.message;toast('Graph stats failed: '+e.message);}
+      :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>';
+  }catch(e){b.textContent='Failed: '+e.message;toast('Memory check failed: '+e.message);}
 }
 async function reseed(){
-  if(!confirm('Reset ALL demo data? This wipes the shared demo graph (callbacks, promises, tickets too).'))return;
+  if(!confirm('Reset ALL demo data? This wipes the shared demo data (callbacks, promises, tickets too).'))return;
   try{await fetch('/api/seed',{method:'POST'});
     chat.innerHTML='';
     addMsg('bot','System','Demo data has been reset to the fictional “Velocity Motors” dataset.',[{t:'reset',c:'v'}]);
@@ -1348,7 +1368,7 @@ async function showCallbacks(){
           <div class="sub">👤 ${esc(c.customer_name)} · ${esc(c.customer_phone)}<br>🧑‍💼 ${esc(c.staff)} · promised ${fmtWhen(c.promised_at)}</div>
           <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
           ${c.status!=='done'?`<button class="mini" onclick="completeCallback('${esc(c.id)}')">✓ Mark done</button>`:''}
-          ${c.overdue&&c.status!=='done'?`<button class="mini" onclick="sendCallbackAlert('${esc(c.id)}')">📢 n8n alert</button>`:''}
+          ${c.overdue&&c.status!=='done'?`<button class="mini" onclick="sendCallbackAlert('${esc(c.id)}')">📢 Manager alert</button>`:''}
           </div>
           <div id="alert-cb-${esc(c.id)}"></div>
         </div>`;
@@ -1371,29 +1391,33 @@ async function addCallback(){
   showCallbacks();refreshBadges();
 }
 async function simulateMissedCallback(){
-  await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},
+  const created=await (await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({customer_name:'Demo Customer',customer_phone:'+16145550199',
-      staff:'Ryan Brooks',topic:'Promised callback — never made',promised_in_hours:-3})});
+      staff:'Ryan Brooks',topic:'Promised callback — never made',promised_in_hours:-3})})).json();
   await showCallbacks();refreshBadges();
-  /* Manager-only escalation: shown in the manager panel, never in the
-     customer chat transcript. The recovery text is a draft the manager
-     approves before anything reaches the customer. */
+  /* The server escalates an already-overdue callback the moment it is
+     created: manager alert + Alert Log entry with the recovery draft.
+     Render THAT result (manager panel only, never the customer chat) so
+     what the visitor sees is exactly what the Alert log recorded. */
   const b=$('cbBody');
-  const draft=`Hi there, this is Ryan Brooks from Velocity Motors. I'm sorry for the delay on your callback. I'll call you today by 6:00 PM ${zoneAbbr()} with an update — thank you for your patience.`;
+  const alert=created&&created.alert;
+  const draft=(alert&&alert.payload&&alert.payload.recovery_draft)
+    ||`Hi there, this is Ryan Brooks from Velocity Motors. I'm sorry for the delay on your callback. I'll call you today by 6:00 PM ${zoneAbbr()} with an update — thank you for your patience.`;
   b.insertAdjacentHTML('afterbegin',
     `<div class="alertbox">🚨 <b>Escalation — missed callback SLA</b><br>
      Customer: Demo Customer (+16145550199) · Promised 3h ago · Staff: Ryan Brooks<br>
-     Manager notified; compliance rate updated.
+     Manager notified; compliance rate updated. Recorded in the <b>Alert log</b>.
      <div class="draftbox"><span class="dlabel">📝 Recovery draft — manager approves before sending</span>${esc(draft)}</div></div>`);
-  toast('Missed callback simulated — escalation in the manager panel.');
+  refreshAlerts();
+  toast('Missed callback simulated — escalation logged in the Alert log.');
 }
 /* Escalation result: the recovery draft is the headline (a draft the
    manager approves before sending); raw payload stays behind a toggle. */
 function alertResultHtml(j){
   const p=j.payload||{};
   const head=j.sent
-    ?`✅ <b>Escalation sent to n8n</b> (HTTP ${j.http_status}) — the manager gets the alert on WhatsApp/Slack.`
-    :`📝 <b>Recovery draft ready</b> — no webhook is configured, so nothing was sent automatically. The manager approves the draft below before it reaches the customer.`;
+    ?`✅ <b>Escalation sent to the manager</b> — the alert is on its way (WhatsApp/Slack).`
+    :`📝 <b>Recovery draft ready</b> — no manager-alert channel is connected yet, so nothing was sent automatically. The manager approves the draft below before it reaches the customer.`;
   const draft=p.recovery_draft
     ?`<div class="draftbox"><span class="dlabel">📝 Recovery draft — manager approves before sending</span>${esc(p.recovery_draft)}</div>`:'';
   const staff=p.suggested_whatsapp_message
@@ -1409,7 +1433,7 @@ async function sendCallbackAlert(id){
     const j=await (await fetch('/api/callbacks/'+encodeURIComponent(id)+'/alert',{method:'POST'})).json();
     if(!j.ok)throw new Error(j.error||'alert failed');
     if(slot)slot.innerHTML=alertResultHtml(j);
-    toast(j.sent?'Escalation sent to n8n.':'Recovery draft ready — logged in the Alert log.');
+    toast(j.sent?'Escalation sent to the manager.':'Recovery draft ready — logged in the Alert log.');
     refreshAlerts();
   }catch(e){
     if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
@@ -1428,8 +1452,8 @@ async function showAlerts(){
     const j=await (await fetch('/api/alerts?limit=50')).json();
     const rows=j.alerts||[];
     b.innerHTML=(rows.length?rows.map(a=>{
-      const badge=a.outcome==='webhook_sent'?`<span class="badge done">sent ✓ (HTTP ${a.http_status})</span>`
-        :a.outcome==='webhook_failed'?`<span class="badge overdue">failed ❌</span>`
+      const badge=a.outcome==='webhook_sent'?`<span class="badge done">manager notified ✓</span>`
+        :a.outcome==='webhook_failed'?`<span class="badge overdue">alert failed ❌</span>`
         :a.outcome==='reminder_logged'?`<span class="badge due">reminder logged 📝</span>`
         :`<span class="badge due">draft ready — not sent</span>`;
       const ev=a.event==='callback_overdue'?'📞 Missed callback'
@@ -1444,7 +1468,7 @@ async function showAlerts(){
         <div class="sub">${esc(a.reason||'')}<br>👤 ${esc(a.customer_name||'')} · ${esc(a.customer_phone||'')} · 🧑‍💼 ${esc(a.staff||'')}<br>⏰ ${fmtWhen(a.created_at)} · ref ${esc(a.ref_id||'')} · id ${esc(a.id||'')}</div>
         ${draft}${staffMsg}
       </div>`;
-    }).join(''):'<div style="color:var(--dim)">No escalations logged yet. Trigger one from an overdue callback or promise (📢 n8n alert) — every escalation is recorded here with its recovery draft, even when no webhook is configured.</div>');
+    }).join(''):'<div style="color:var(--dim)">No escalations logged yet. Trigger one from an overdue callback or promise (📢 Manager alert) — every escalation is recorded here with its recovery draft, even when no manager-alert channel is connected.</div>');
   }catch(e){b.textContent='Failed: '+e.message;}
 }
 async function refreshBadges(){
@@ -1479,7 +1503,7 @@ async function showPromises(){
         <div class="sub">👤 ${esc(p.customer_name)} · 🧑‍💼 promised by ${esc(p.staff)}<br>deadline ${fmtWhen(p.deadline_at)}${p.source==='chat'?` · 💬 captured from chat${p.callback_id?' ('+esc(p.callback_id)+')':''}`:''}</div>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
         ${p.status!=='done'?`<button class="mini" onclick="completePromise('${esc(p.id)}')">✓ Mark kept</button>`:''}
-        ${p.overdue&&p.status!=='done'?`<button class="mini" onclick="sendPromiseAlert('${esc(p.id)}')">📢 n8n alert</button>`:''}
+        ${p.overdue&&p.status!=='done'?`<button class="mini" onclick="sendPromiseAlert('${esc(p.id)}')">📢 Manager alert</button>`:''}
         </div>
         <div id="alert-${esc(p.id)}"></div>
       </div>`;
@@ -1503,7 +1527,7 @@ async function runPromiseWatch(){
     const a=j.actions||{escalated:[],reminded:[],skipped:[]};
     const c=j.counts||{};
     const bits=[];
-    (a.escalated||[]).forEach(e=>bits.push(`🚨 Escalated <b>${esc(e.customer||'')}</b> — “${esc(e.promise||'')}” (${e.sent?'webhook sent':'recovery draft logged'})`));
+    (a.escalated||[]).forEach(e=>bits.push(`🚨 Escalated <b>${esc(e.customer||'')}</b> — “${esc(e.promise||'')}” (${e.sent?'manager notified':'recovery draft logged'})`));
     (a.reminded||[]).forEach(r=>bits.push(`⏳ Reminder logged for <b>${esc(r.customer||'')}</b> — “${esc(r.promise||'')}”`));
     const html=`<div class="alertbox ok" style="margin-bottom:10px">🤖 <b>Promise Watch complete</b><br>
       🚨 Escalated <b>${a.escalated.length}</b> overdue · ⏳ reminded <b>${a.reminded.length}</b> due-soon · ⏭️ skipped ${a.skipped.length} (already logged)<br>
@@ -1534,7 +1558,7 @@ async function sendPromiseAlert(id){
     const j=await (await fetch('/api/promises/'+encodeURIComponent(id)+'/alert',{method:'POST'})).json();
     if(!j.ok)throw new Error(j.error||'alert failed');
     if(slot)slot.innerHTML=alertResultHtml(j);
-    toast(j.sent?'Escalation sent to n8n.':'Recovery draft ready — logged in the Alert log.');
+    toast(j.sent?'Escalation sent to the manager.':'Recovery draft ready — logged in the Alert log.');
     refreshAlerts();
   }catch(e){
     if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
@@ -1609,9 +1633,9 @@ async function showNeighborhood(phone){
   goTab('map');const b=$('mapBody');
   const ph=(phone||$('nbPhone')&&$('nbPhone').value||'+16145550111').trim();
   b.innerHTML=`<div class="formgrid">
-      <label>Customer neighborhood — live graph</label>
+      <label>Customer connections — live map</label>
       <input id="nbPhone" placeholder="Customer phone" value="${esc(ph)}">
-      <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw graph</button>
+      <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw the map</button>
     </div><div style="margin-top:10px;color:var(--dim);font-size:12.5px">Loading neighborhood…</div>`;
   try{
     const j=await (await fetch('/api/graph/neighborhood?phone='+encodeURIComponent(ph))).json();
@@ -1623,14 +1647,14 @@ async function showNeighborhood(phone){
     const edges=new vis.DataSet((j.edges||[]).map(e=>({...e,
       font:{color:'#8b94a7',size:10},arrows:'to',color:{color:'#3b4763'}})));
     b.innerHTML=`<div class="formgrid">
-        <label>Customer neighborhood — <b>${esc(j.customer.name||ph)}</b> · ${j.nodes.length} nodes, ${j.edges.length} edges</label>
+        <label>Customer connections — <b>${esc(j.customer.name||ph)}</b> · ${j.nodes.length} items · ${j.edges.length} links</label>
         <input id="nbPhone" placeholder="Customer phone" value="${esc(ph)}">
-        <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw graph</button>
+        <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw the map</button>
       </div>
       <div class="vis-legend">${Object.keys(VIS_LABEL).map(g=>
         `<span><span class="vis-dot" style="background:${VIS_COLORS[g].background}"></span>${VIS_LABEL[g]}</span>`).join('')}</div>
       <div id="visNet"></div>
-      <div style="color:var(--faint);font-size:11.5px;margin-top:6px">Click a node for details · drag to pan · scroll to zoom</div>`;
+      <div style="color:var(--faint);font-size:11.5px;margin-top:6px">Click a circle for details · drag to pan · scroll to zoom</div>`;
     if(visNetwork)visNetwork.destroy();
     visNetwork=new vis.Network($('visNet'),{nodes,edges},{
       physics:{stabilization:{iterations:120}},

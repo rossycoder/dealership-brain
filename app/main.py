@@ -319,9 +319,21 @@ def create_callback(body: CallbackIn):
     cb_id = G.add_callback(graph, body.customer_phone.strip(),
                            body.customer_name.strip() or body.customer_phone.strip(),
                            body.staff.strip(), body.topic.strip(), promised_at)
-    return {"ok": True, "id": cb_id,
+    resp = {"ok": True, "id": cb_id,
             "promised_at_local": timeutil.fmt_ms(promised_at, _ws_tz()),
             "timezone": str(_ws_tz())}
+    # A callback created already overdue (e.g. the demo's "Simulate missed
+    # callback") escalates immediately — manager alert + Alert Log entry
+    # with the recovery draft — instead of waiting for a sweep. The page
+    # promises "every escalation recorded", so no escalation path may skip
+    # the log.
+    if promised_at <= int(time.time() * 1000):
+        try:
+            resp["alert"] = G.send_callback_alert(graph, cb_id, tz=_ws_tz())
+            resp["escalated"] = True
+        except Exception:
+            resp["escalated"] = False
+    return resp
 
 
 @app.get("/api/callbacks")
@@ -364,9 +376,20 @@ def create_promise(body: PromiseIn):
                           body.customer_name.strip() or body.customer_phone.strip(),
                           body.staff.strip(), body.promise.strip(), deadline_at,
                           source="staff")
-    return {"ok": True, "id": pr_id,
+    resp = {"ok": True, "id": pr_id,
             "deadline_at_local": timeutil.fmt_ms(deadline_at, _ws_tz()),
             "timezone": str(_ws_tz())}
+    # Same rule as callbacks: a promise logged with an already-past
+    # deadline escalates now (Alert Log entry + recovery draft) rather
+    # than waiting for the next Promise Watch sweep. The sweep dedupes
+    # on the Alert Log, so this never double-escalates.
+    if deadline_at <= int(time.time() * 1000):
+        try:
+            resp["alert"] = G.send_promise_alert(graph, pr_id, tz=_ws_tz())
+            resp["escalated"] = True
+        except Exception:
+            resp["escalated"] = False
+    return resp
 
 
 @app.get("/api/promises")

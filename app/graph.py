@@ -1013,11 +1013,14 @@ def record_alert(graph, event, ref_id, customer_name, customer_phone, staff,
     `recovery_draft` is the customer-facing recovery message the manager
     approves before it is sent — stored so the Alert Log can show it."""
     import time as _t
+    import uuid as _uuid
     if _is_memory(graph):
         return graph.record_alert(event, ref_id, customer_name, customer_phone,
                                   staff, reason, outcome, http_status, message,
                                   recovery_draft)
-    al_id = f"AL-{int(_t.time() * 1000)}"
+    # Timestamp + random suffix: two alerts in the same millisecond (e.g. a
+    # Promise Watch sweep) must never share an ID.
+    al_id = f"AL-{int(_t.time() * 1000)}-{_uuid.uuid4().hex[:6]}"
     graph.query(
         """CREATE (:Alert {id: $id, event: $event, ref_id: $ref_id,
                            customer_name: $customer_name, customer_phone: $customer_phone,
@@ -1095,7 +1098,8 @@ def _post_webhook(payload):
     url = os.environ.get("N8N_WEBHOOK_URL", "").strip()
     if not url:
         return ("webhook_preview", 0,
-                "N8N_WEBHOOK_URL not configured — showing payload preview")
+                "Manager-alert channel not connected yet — draft prepared "
+                "for manager approval")
     try:
         req = _urlreq.Request(url, data=_json.dumps(payload).encode(),
                               headers={"Content-Type": "application/json"})
@@ -1103,7 +1107,7 @@ def _post_webhook(payload):
             return ("webhook_sent", resp.status, "")
     except Exception as e:
         return ("webhook_failed", 0,
-                f"webhook POST failed: {type(e).__name__}: {e}")
+                f"manager alert could not be delivered ({type(e).__name__})")
 
 
 # ---------------------------------------------------------------------------
