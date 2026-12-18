@@ -24,6 +24,14 @@ _last_error = None
 _memory_graph = None
 
 
+def _convo_topic(intent):
+    """Human topic label for a conversation — internal intent values
+    never reach the public UI."""
+    return {"sales": "Sales chat", "service": "Service chat",
+            "finance": "Finance chat", "callback": "Callback request",
+            "policy": "Policy question"}.get(intent, "General chat")
+
+
 def get_last_error():
     return _last_error
 
@@ -621,7 +629,7 @@ def neighborhood(graph, phone):
         elif label == "Conversation":
             key = f"cv:{props.get('timestamp')}"
             add_node(key, "conversation", f"💬 {str(props.get('summary') or '')[:28]}",
-                     f"Conversation: {props.get('summary')}<br>Intent: {props.get('intent')}")
+                     f"Conversation: {props.get('summary')}<br>Topic: {_convo_topic(props.get('intent'))}")
         if key:
             add_edge(c_key, key, rtype)
     # callbacks + promises linked by phone
@@ -1085,9 +1093,10 @@ def _recovery_draft(customer_name, staff, subject, tz=None):
         nxt = (now + timedelta(days=1)).replace(hour=10, minute=0, second=0)
         when = timeutil.when_label(nxt, now)
     first = (customer_name or "there").split()[0]
-    return (f"Hi {first}, this is {staff} from Velocity Motors. I'm sorry for "
-            f"the delay on {subject}. I'll call you {when} with an update — "
-            f"thank you for your patience.")
+    return (f"Hi {first}, this is {staff} from Velocity Motors. I owe you "
+            f"an apology — {subject} didn't happen when we said it would. "
+            f"I'll call you {when} with an update. Thank you for your "
+            f"patience.")
 
 
 def _post_webhook(payload):
@@ -1131,7 +1140,7 @@ def send_promise_alert(graph, pr_id, tz=None):
         f"today with an update. — Velocity Motors"
     )
     recovery = _recovery_draft(target.get("customer_name"), target.get("staff"),
-                               f"our promise: “{target.get('promise')}”", tz)
+                               f"our promise (“{target.get('promise')}”)", tz)
     payload = {
         "event": "promise_overdue",
         "promise_id": pr_id,
@@ -1175,7 +1184,8 @@ def send_callback_alert(graph, cb_id, tz=None):
         f"now. — Velocity Motors"
     )
     recovery = _recovery_draft(target.get("customer_name"), target.get("staff"),
-                               f"your callback about {target.get('topic')}", tz)
+                               f"the callback we promised you about "
+                               f"{target.get('topic')}", tz)
     payload = {
         "event": "callback_overdue",
         "callback_id": cb_id,

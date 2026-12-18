@@ -321,15 +321,12 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
         "no_match": {"desc": desc, "budget": budget} if no_match else None,
     }
     reply, provider = llm.draft_reply("sales", context, lang)
-    # Echo the interpreted budget so silent fallbacks stop looking arbitrary.
-    if budget_from_text:
-        reply += ("\n\nMe ne aapka budget ${:,} samjha hai — agar ye ghalat hai to bata dein.".format(budget)
-                  if lang == "ur"
-                  else "\n\nI'm using a budget of ${:,} — tell me if that's off.".format(budget))
     # Weekend test-drive offer: deterministic, in the workspace timezone.
     # The offer is stored per phone so the customer's next message can
     # complete the booking; if THIS message already names a slot
-    # ("book the RAV4 Saturday 1pm"), book it right away.
+    # ("book the RAV4 Saturday 1pm"), book it right away. A test-drive
+    # request gets a concise reply — acknowledge the chosen vehicle and
+    # offer slots directly, never re-list the whole inventory.
     td_actions = []
     if wants_test_drive and (vehicles or alternatives):
         sat = timeutil.next_saturday(tz)
@@ -339,21 +336,31 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
                    "date": sat.isoformat(), "date_label": sat_label,
                    "slots": list(_OFFERED_SLOTS)}
         _PENDING_TESTDRIVE[phone] = pending
+        chosen = _pick_vehicle(message, pending["vehicles"])
+        label = _vehicle_label(chosen)
         picked = _parse_slot_pick(message, pending["slots"])
         if picked:
             suffix, action, _booked = _complete_testdrive_booking(
-                graph, phone, name, pending, picked,
-                _pick_vehicle(message, pending["vehicles"]), lang, tz)
-            reply += suffix
+                graph, phone, name, pending, picked, chosen, lang, tz)
+            reply = (f"Bilkul — {label} ki test drive book kar raha hun."
+                     if lang == "ur"
+                     else f"Of course — booking the {label} for you now.") + suffix
             td_actions.append(action)
         elif lang == "ur":
-            reply += (f"\n\nTest drive ke liye is {sat_label} ko 10:00 AM, 1:00 PM aur "
-                      f"4:00 PM {zone} ke slots available hain — konsa book karun?")
+            reply = (f"Bohat acha intekhab — {label} test drive ke liye "
+                     f"available hai. Is {sat_label} ko 10:00 AM, 1:00 PM aur "
+                     f"4:00 PM {zone} ke slots hain — konsa book karun?")
             td_actions.append("offered weekend test-drive slots")
         else:
-            reply += (f"\n\nFor a test drive, we have slots this {sat_label} at 10:00 AM, "
-                      f"1:00 PM and 4:00 PM {zone} — want me to book one?")
+            reply = (f"Great choice — the {label} is available for a test "
+                     f"drive. We have slots this {sat_label} at 10:00 AM, "
+                     f"1:00 PM and 4:00 PM {zone} — want me to book one?")
             td_actions.append("offered weekend test-drive slots")
+    elif budget_from_text:
+        # Echo the interpreted budget so silent fallbacks stop looking arbitrary.
+        reply += ("\n\nMe ne aapka budget ${:,} samjha hai — agar ye ghalat hai to bata dein.".format(budget)
+                  if lang == "ur"
+                  else "\n\nI'm using a budget of ${:,} — tell me if that's off.".format(budget))
     if no_match:
         actions = [f"no {desc} vehicles found within budget ${budget:,} (honest no-match)"]
         if alternatives:

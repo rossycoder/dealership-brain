@@ -10,6 +10,14 @@ import time
 import uuid
 
 
+def _convo_topic(intent):
+    """Human topic label for a conversation — internal intent values
+    never reach the public UI."""
+    return {"sales": "Sales chat", "service": "Service chat",
+            "finance": "Finance chat", "callback": "Callback request",
+            "policy": "Policy question"}.get(intent, "General chat")
+
+
 def _veh_dict(n):
     """Flatten a Vehicle node to the public vehicle dict shape."""
     p = n["props"]
@@ -361,7 +369,7 @@ class MemoryGraph:
                 key = f"cv:{nid}"
                 add_node(key, "conversation",
                          f"💬 {(p.get('summary') or '')[:28]}",
-                         f"Conversation: {p.get('summary')}<br>Intent: {p.get('intent')}")
+                         f"Conversation: {p.get('summary')}<br>Topic: {_convo_topic(p.get('intent'))}")
             elif "Callback" in labels:
                 key = f"cb:{p.get('id')}"
                 add_node(key, "callback", f"📞 {p.get('topic', '')[:24]}",
@@ -813,15 +821,57 @@ class MemoryGraph:
                                     "promised_at": biz(-2, 14, 0), "created_at": biz(-3, 10, 0),
                                     "status": "done", "done_at": biz(-2, 13, 40),
                                     "done_on_time": True})
+        # Completed callback history (FICTIONAL): a healthy track record so
+        # the compliance rate reads like a working dealership, not a broken
+        # one — one late completion keeps it honest.
+        _done_cbs = [
+            ("CB-4", "+12145550120", "David Thompson", "Jake Turner",
+             "Financing options walkthrough", biz(-4, 11, 0), biz(-4, 10, 35), True),
+            ("CB-5", "+12125550143", "Sarah Johnson", "Ryan Brooks",
+             "Sportage price quote", biz(-5, 15, 0), biz(-5, 14, 20), True),
+            ("CB-6", "+16145550111", "John Miller", "Jake Turner",
+             "Trade-in valuation follow-up", biz(-6, 12, 30), biz(-6, 12, 5), True),
+            ("CB-7", "+14155550198", "Emily Carter", "Ryan Brooks",
+             "Delivery day confirmation", biz(-8, 10, 0), biz(-8, 9, 45), True),
+            ("CB-8", "+13125550176", "Mike Davis", "Jake Turner",
+             "Bumper repair estimate", biz(-9, 16, 0), biz(-9, 15, 30), True),
+            ("CB-9", "+12145550120", "David Thompson", "Ryan Brooks",
+             "Warranty paperwork check", biz(-11, 13, 0), biz(-11, 12, 40), True),
+            ("CB-10", "+12125550143", "Sarah Johnson", "Jake Turner",
+             "Lease-end options", biz(-12, 14, 0), biz(-12, 15, 10), False),
+            ("CB-11", "+16145550111", "John Miller", "Ryan Brooks",
+             "Service loaner arrangement", biz(-13, 11, 30), biz(-13, 11, 0), True),
+        ]
+        for _cid, _ph, _nm, _st, _tp, _due, _done, _ot in _done_cbs:
+            self._add_node("Callback", {"id": _cid, "customer_phone": _ph,
+                                        "customer_name": _nm, "staff": _st,
+                                        "topic": _tp, "promised_at": _due,
+                                        "created_at": _due - 3 * 3600 * 1000,
+                                        "status": "done", "done_at": _done,
+                                        "done_on_time": _ot})
 
-        # --- Staff promises (FICTIONAL): "promised a spare key, still waiting" ---
+        # --- Staff promises (FICTIONAL): one deliberately overdue example
+        # (Emily's spare key, due yesterday) so the escalation flow has
+        # something real to show; kept promises balance the picture. ---
         self._add_node("Promise", {"id": "PR-1", "customer_phone": "+14155550198",
                                    "customer_name": "Emily Carter", "staff": "Jake Turner",
-                                   "promise": "Spare key will be shipped to customer",
-                                   "deadline_at": biz(-5, 17, 0), "created_at": biz(-10, 10, 0),
+                                   "promise": "Ship the spare key to Emily Carter",
+                                   "deadline_at": biz(-1, 17, 0), "created_at": biz(-3, 10, 0),
                                    "status": "pending", "source": "staff", "callback_id": ""})
         self._add_node("Promise", {"id": "PR-2", "customer_phone": "+13125550176",
                                    "customer_name": "Mike Davis", "staff": "Ryan Brooks",
                                    "promise": "Bumper scratch repair completed by Friday",
                                    "deadline_at": biz(2, 17, 0), "created_at": biz(-1, 11, 0),
                                    "status": "pending", "source": "staff", "callback_id": ""})
+        self._add_node("Promise", {"id": "PR-3", "customer_phone": "+12125550143",
+                                   "customer_name": "Sarah Johnson", "staff": "Jake Turner",
+                                   "promise": "Send the Sportage window sticker and price breakdown",
+                                   "deadline_at": biz(-4, 12, 0), "created_at": biz(-5, 9, 0),
+                                   "status": "done", "done_at": biz(-4, 11, 15),
+                                   "source": "staff", "callback_id": ""})
+        self._add_node("Promise", {"id": "PR-4", "customer_phone": "+16145550111",
+                                   "customer_name": "John Miller", "staff": "Ryan Brooks",
+                                   "promise": "Confirm the RAV4 service loaner for Monday",
+                                   "deadline_at": biz(-6, 15, 0), "created_at": biz(-7, 10, 30),
+                                   "status": "done", "done_at": biz(-6, 14, 5),
+                                   "source": "staff", "callback_id": ""})

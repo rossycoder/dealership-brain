@@ -160,10 +160,6 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .pane.on{display:block;animation:fade .3s ease}
 pre.trace{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:11.5px;
   line-height:1.6;color:#93c5fd;white-space:pre-wrap;word-break:break-word;margin:0;font-family:ui-monospace,Menlo,monospace}
-details.devtrace{margin-top:12px}
-details.devtrace summary{cursor:pointer;color:var(--dim);font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:6px 0}
-details.devtrace summary:hover{color:var(--txt)}
-details.devtrace pre.trace{margin-top:8px;max-height:260px;overflow:auto}
 .draftbox{background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.35);border-radius:12px;
   padding:11px 13px;font-size:12.5px;line-height:1.55;color:#fde68a;margin-top:8px;white-space:pre-wrap;
   overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%}
@@ -838,20 +834,20 @@ table.cmp tr:last-child td{border-bottom:none}
           </div>
           <button class="tabnav next" type="button" aria-label="Scroll tabs right" onclick="scrollTabs(1)">›</button>
         </div>
-        <div class="pane on scroll" id="pane-trace"><div id="trace" style="color:var(--dim);font-size:13px">A plain-English summary of what the assistant did appears here after your first message. Raw developer detail stays tucked away unless you open it.</div></div>
+        <div class="pane on scroll" id="pane-trace"><div id="trace" style="color:var(--dim);font-size:13px">A plain-English summary of what the assistant did appears here after your first message.</div></div>
         <div class="pane scroll" id="pane-callbacks"><div id="cbBody" style="color:var(--dim);font-size:13px">Loading callbacks…</div></div>
         <div class="pane scroll" id="pane-promises"><div id="prBody" style="color:var(--dim);font-size:13px">Loading promises…</div></div>
-        <div class="pane scroll" id="pane-alerts"><div id="alBody" style="color:var(--dim);font-size:13px">Run “🔔 Alert log” to see every escalation.</div></div>
+        <div class="pane scroll" id="pane-alerts"><div id="alBody" style="color:var(--dim);font-size:13px">Loading alert log…</div></div>
         <div class="pane scroll" id="pane-service"><div id="svcBody" style="color:var(--dim);font-size:13px">Loading tickets…</div></div>
-        <div class="pane scroll" id="pane-churn"><div id="churnBody" style="color:var(--dim);font-size:13px">Run the churn-risk report to see customers who may be about to leave.</div></div>
-        <div class="pane scroll" id="pane-graph"><div id="graphBody" style="color:var(--dim);font-size:13px">See what the brain remembers — live counts of customers, vehicles, promises and more.</div></div>
-        <div class="pane scroll" id="pane-map"><div id="mapBody" style="color:var(--dim);font-size:13px">Pick a customer to see how they connect to vehicles, tickets and promises.</div></div>
-        <div class="pane scroll" id="pane-match"><div id="matchBody" style="color:var(--dim);font-size:13px">Pick a new arrival to find matching customers.</div></div>
+        <div class="pane scroll" id="pane-churn"><div id="churnBody" style="color:var(--dim);font-size:13px">Loading churn-risk report…</div></div>
+        <div class="pane scroll" id="pane-graph"><div id="graphBody" style="color:var(--dim);font-size:13px">Loading what the brain remembers…</div></div>
+        <div class="pane scroll" id="pane-map"><div id="mapBody" style="color:var(--dim);font-size:13px">Loading customer connections…</div></div>
+        <div class="pane scroll" id="pane-match"><div id="matchBody" style="color:var(--dim);font-size:13px">Loading smart match…</div></div>
         <div class="pane scroll" id="pane-team"><div id="teamBody" style="color:var(--dim);font-size:13px">Loading staff leaderboard…</div></div>
-        <div class="pane scroll" id="pane-trade"><div id="tradeBody" style="color:var(--dim);font-size:13px">Value your old car for trade-in.</div></div>
-        <div class="pane scroll" id="pane-drive"><div id="driveBody" style="color:var(--dim);font-size:13px">Book a free 30-minute test drive.</div></div>
-        <div class="pane scroll" id="pane-finance"><div id="financeBody" style="color:var(--dim);font-size:13px">Check your monthly payment before you buy.</div></div>
-        <div class="pane scroll" id="pane-memory"><div id="memBody" style="color:var(--dim);font-size:13px">See everything the brain remembers about a customer.</div></div>
+        <div class="pane scroll" id="pane-trade"><div id="tradeBody" style="color:var(--dim);font-size:13px">Loading trade-in valuation…</div></div>
+        <div class="pane scroll" id="pane-drive"><div id="driveBody" style="color:var(--dim);font-size:13px">Loading test-drive booking…</div></div>
+        <div class="pane scroll" id="pane-finance"><div id="financeBody" style="color:var(--dim);font-size:13px">Loading finance calculator…</div></div>
+        <div class="pane scroll" id="pane-memory"><div id="memBody" style="color:var(--dim);font-size:13px">Loading customer memory…</div></div>
       </div>
     </div>
   </div>
@@ -1095,8 +1091,27 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3800);}
 function tab(name,el){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));el.classList.add('on');
   document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));$('pane-'+name).classList.add('on');
-  el.scrollIntoView({behavior:'smooth',inline:'nearest',block:'nearest'});}
-function goTab(name){document.querySelectorAll('.tab').forEach(x=>{const on=x.dataset.tab===name;x.classList.toggle('on',on);
+  el.scrollIntoView({behavior:'smooth',inline:'nearest',block:'nearest'});
+  autoLoadTab(name);}
+/* Every tab loads its current data when opened — a tab click must never
+   land on a "Run … to see…" placeholder. Data tabs refresh on every
+   open; form tabs render once (re-rendering would wipe typed input),
+   except Drive, whose bookings list refreshes on every open. */
+const TAB_LOADERS={callbacks:()=>showCallbacks(),promises:()=>showPromises(),
+  alerts:()=>showAlerts(),service:()=>showService(),churn:()=>showChurn(),
+  graph:()=>showStats(),team:()=>showLeaderboard()};
+const TAB_FORM_LOADERS={trade:()=>showTradeIn(),finance:()=>showFinance(),
+  drive:()=>showTestDrive(),memory:()=>showMemory(),map:()=>showNeighborhood(),
+  match:()=>showSmartMatch()};
+const _tabReady=new Set();
+function autoLoadTab(name){
+  if(TAB_LOADERS[name]){TAB_LOADERS[name]();return;}
+  if(TAB_FORM_LOADERS[name]){
+    if(!_tabReady.has(name)){_tabReady.add(name);TAB_FORM_LOADERS[name]();}
+    else if(name==='drive')loadBookings();
+  }
+}
+function goTab(name){_tabReady.add(name);document.querySelectorAll('.tab').forEach(x=>{const on=x.dataset.tab===name;x.classList.toggle('on',on);
   if(on)x.scrollIntoView({behavior:'smooth',inline:'nearest',block:'nearest'});});
   document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.id==='pane-'+name));}
 function scrollTabs(dir){const strip=$('tabStrip');if(strip)strip.scrollBy({left:dir*220,behavior:'smooth'});}
@@ -1137,13 +1152,15 @@ const AGENT_LABEL={sales:'Sales assistant',service:'Service assistant',
   finance:'Finance assistant',policy:'Dealership Brain',callback:'Dealership Brain',
   general:'Dealership Brain'};
 function agentLabel(a){return AGENT_LABEL[a]||'Dealership Brain';}
+const CONVO_LABEL={sales:'Sales chat',service:'Service chat',finance:'Finance chat',
+  callback:'Callback request',policy:'Policy question',general:'General chat'};
+function convoLabel(i){return CONVO_LABEL[i]||'Conversation';}
 
-/* Manager trace: plain-English summary first; raw JSON only behind a
-   collapsed "Developer trace" toggle. */
-function setTrace(title,pairs,obj){
+/* Manager trace: plain-English summary only. Raw developer detail
+   (internal labels, provider names, JSON) never reaches the public UI. */
+function setTrace(title,pairs){
   traceEl.innerHTML=`<div style="font-weight:700;margin-bottom:8px">${esc(title)}</div>`+
-    pairs.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b style="text-align:right;max-width:65%">${esc(v)}</b></div>`).join('')+
-    (obj?`<details class="devtrace"><summary>Developer trace</summary><pre class="trace">${esc(JSON.stringify(obj,null,2))}</pre></details>`:'');
+    pairs.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b style="text-align:right;max-width:65%">${esc(v)}</b></div>`).join('');
 }
 
 /* ---------- role switcher (Customer / Manager) ---------- */
@@ -1251,9 +1268,7 @@ async function send(){
     if(j.context_used&&j.context_used.vehicles!==undefined)
       pairs.push(['Vehicles shown',String(j.context_used.vehicles)]);
     (j.actions_taken||[]).forEach(a=>pairs.push(['Action',a]));
-    setTrace('What the assistant did',pairs,
-      {intent:j.intent,agent:j.agent,llm_provider:j.llm_provider,returning_customer:j.returning_customer,
-       context_used:j.context_used,actions_taken:j.actions_taken});
+    setTrace('What the assistant did',pairs);
   }catch(e){untype();toast('Chat failed: '+e.message);}
   $('sendBtn').disabled=false;
 }
@@ -1311,7 +1326,7 @@ async function showChurn(){
   try{
     const j=await (await fetch('/api/churn')).json();
     setTrace('Churn-risk check',[['Customers flagged',String(j.count||0)],
-      ['Why','Unresolved high-priority service tickets']],j);
+      ['Why','Unresolved high-priority service tickets']]);
     b.innerHTML=j.count?`<div style="margin-bottom:8px;color:var(--dim);font-size:12.5px">${j.count} customer(s) with unresolved HIGH-priority tickets</div>`+
       j.at_risk.map(c=>`<div class="riskrow"><b>${esc(c.name)}</b> <span style="color:var(--dim)">${esc(c.phone)}</span><br>${c.open_tickets} open ticket(s) — flagged for follow-up</div>`).join('')
       :'<div style="color:var(--ok)">No customers at churn risk right now.</div>';
@@ -1322,7 +1337,7 @@ async function showStats(){
   goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> checking the memory…';
   try{
     const j=await (await fetch('/api/graph/stats')).json();
-    setTrace('What the brain remembers',[['Source','Live counts from the brain’s memory']],j);
+    setTrace('What the brain remembers',[['Source','Live counts from the brain’s memory']]);
     const rows=Object.entries(j.counts||{}).sort((a,b2)=>b2[1]-a[1]);
     b.innerHTML=rows.length?rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`).join('')
       :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>';
@@ -1395,7 +1410,7 @@ async function addCallback(){
 async function simulateMissedCallback(){
   const created=await (await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({customer_name:'Demo Customer',customer_phone:'+16145550199',
-      staff:'Ryan Brooks',topic:'Promised callback — never made',promised_in_hours:-3})})).json();
+      staff:'Ryan Brooks',topic:'SUV pricing follow-up',promised_in_hours:-3})})).json();
   await showCallbacks();refreshBadges();
   /* The server escalates an already-overdue callback the moment it is
      created: manager alert + Alert Log entry with the recovery draft.
@@ -1404,7 +1419,7 @@ async function simulateMissedCallback(){
   const b=$('cbBody');
   const alert=created&&created.alert;
   const draft=(alert&&alert.payload&&alert.payload.recovery_draft)
-    ||`Hi there, this is Ryan Brooks from Velocity Motors. I'm sorry for the delay on your callback. I'll call you today by 6:00 PM ${zoneAbbr()} with an update — thank you for your patience.`;
+    ||`Hi there, this is Ryan Brooks from Velocity Motors. I owe you an apology — the callback we promised you about your SUV pricing follow-up didn't happen when we said it would. I'll call you today by 6:00 PM ${zoneAbbr()} with an update. Thank you for your patience.`;
   b.insertAdjacentHTML('afterbegin',
     `<div class="alertbox">🚨 <b>Escalation — missed callback SLA</b><br>
      Customer: Demo Customer (+16145550199) · Promised 3h ago · Staff: Ryan Brooks<br>
@@ -1425,7 +1440,6 @@ function alertResultHtml(j){
   const staff=p.suggested_whatsapp_message
     ?`<div class="wamsg">🧑‍💼 <b>Staff alert:</b>\n${esc(p.suggested_whatsapp_message)}</div>`:'';
   return `<div class="alertbox${j.sent?' ok':''}">${head}${draft}${staff}
-    <details class="devtrace"><summary>Developer payload</summary><pre class="trace">${esc(JSON.stringify(p,null,1))}</pre></details>
     <br>📝 Recorded in the <b>Alert log</b>.</div>`;
 }
 async function sendCallbackAlert(id){
@@ -1642,6 +1656,20 @@ async function showNeighborhood(phone){
   try{
     const j=await (await fetch('/api/graph/neighborhood?phone='+encodeURIComponent(ph))).json();
     if(j.error){b.innerHTML=`<div style="color:var(--bad)">Customer not found: ${esc(ph)}</div>`;return;}
+    if(typeof vis==='undefined'){
+      /* Map library unavailable (offline/blocked CDN): show the same
+         connections as a readable list instead of an error. */
+      const byId={};(j.nodes||[]).forEach(n=>byId[n.id]=n);
+      b.innerHTML=`<div class="formgrid">
+          <label>Customer connections — <b>${esc(j.customer.name||ph)}</b> · ${j.nodes.length} items · ${j.edges.length} links</label>
+          <input id="nbPhone" placeholder="Customer phone" value="${esc(ph)}">
+          <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw the map</button>
+        </div>`+
+        (j.nodes||[]).map(n=>`<div class="kv"><span>${esc(VIS_LABEL[n.group]||n.group)}</span><b style="text-align:right;max-width:65%">${esc(n.label||n.id)}</b></div>`).join('')+
+        `<div class="memsec">Links</div>`+
+        ((j.edges||[]).map(e=>`<div class="sub">${esc((byId[e.from]||{}).label||e.from)} → ${esc(e.label||'linked')} → ${esc((byId[e.to]||{}).label||e.to)}</div>`).join('')||'<div class="sub">No links yet.</div>');
+      return;
+    }
     const nodes=new vis.DataSet((j.nodes||[]).map(n=>({...n,
       color:VIS_COLORS[n.group]||{background:'#94a3b8',border:'#475569'},
       shape:n.group==='customer'?'star':'dot',size:n.group==='customer'?28:16,
@@ -1910,7 +1938,7 @@ async function showMemory(phone){
       <div class="kv"><span>Owns</span><b style="text-align:right">${vlist(j.vehicles.owns||[])}</b></div>
       <div class="memsec">🎫 Tickets & 💬 conversations</div>
       ${(j.tickets||[]).map(t=>`<div class="sub">🎫 ${esc(t.id)}: ${esc(t.issue)} <i>(${esc(t.status)})</i></div>`).join('')||'<div class="sub">No tickets.</div>'}
-      ${(j.conversations||[]).map(x=>`<div class="sub">💬 ${esc(x.summary)} <i>(${esc(x.intent)})</i></div>`).join('')||'<div class="sub">No conversations yet.</div>'}
+      ${(j.conversations||[]).map(x=>`<div class="sub">💬 ${esc(x.summary)} <i>(${esc(convoLabel(x.intent))})</i></div>`).join('')||'<div class="sub">No conversations yet.</div>'}
       <div class="memsec">⏳ Pending commitments</div>
       ${(j.pending_promises||[]).map(p=>`<div class="sub">🤝 “${esc(p.promise)}” — ${esc(p.staff)} · due ${fmtWhen(p.deadline_at)}</div>`).join('')||''}
       ${(j.pending_callbacks||[]).map(x=>`<div class="sub">📞 ${esc(x.topic)} — ${esc(x.staff)} · due ${fmtWhen(x.promised_at)}</div>`).join('')||''}

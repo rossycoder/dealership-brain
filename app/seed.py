@@ -126,23 +126,74 @@ def seed():
                (:Callback {id:'CB-3', customer_phone:'+13125550176', customer_name:'Mike Davis',
                            staff:'Ryan Brooks', topic:'Warranty claim update',
                            promised_at: $p3, created_at: $c3, status:'done',
-                           done_at: $d3, done_on_time: true})
+                           done_at: $d3, done_on_time: true}),
+               (:Callback {id:'CB-4', customer_phone:'+12145550120', customer_name:'David Thompson',
+                           staff:'Jake Turner', topic:'Financing options walkthrough',
+                           promised_at: $p4, created_at: $p4 - 10800000, status:'done',
+                           done_at: $d4, done_on_time: true}),
+               (:Callback {id:'CB-5', customer_phone:'+12125550143', customer_name:'Sarah Johnson',
+                           staff:'Ryan Brooks', topic:'Sportage price quote',
+                           promised_at: $p5, created_at: $p5 - 10800000, status:'done',
+                           done_at: $d5, done_on_time: true}),
+               (:Callback {id:'CB-6', customer_phone:'+16145550111', customer_name:'John Miller',
+                           staff:'Jake Turner', topic:'Trade-in valuation follow-up',
+                           promised_at: $p6, created_at: $p6 - 10800000, status:'done',
+                           done_at: $d6, done_on_time: true}),
+               (:Callback {id:'CB-7', customer_phone:'+14155550198', customer_name:'Emily Carter',
+                           staff:'Ryan Brooks', topic:'Delivery day confirmation',
+                           promised_at: $p7, created_at: $p7 - 10800000, status:'done',
+                           done_at: $d7, done_on_time: true}),
+               (:Callback {id:'CB-8', customer_phone:'+13125550176', customer_name:'Mike Davis',
+                           staff:'Jake Turner', topic:'Bumper repair estimate',
+                           promised_at: $p8, created_at: $p8 - 10800000, status:'done',
+                           done_at: $d8, done_on_time: true}),
+               (:Callback {id:'CB-9', customer_phone:'+12145550120', customer_name:'David Thompson',
+                           staff:'Ryan Brooks', topic:'Warranty paperwork check',
+                           promised_at: $p9, created_at: $p9 - 10800000, status:'done',
+                           done_at: $d9, done_on_time: true}),
+               (:Callback {id:'CB-10', customer_phone:'+12125550143', customer_name:'Sarah Johnson',
+                           staff:'Jake Turner', topic:'Lease-end options',
+                           promised_at: $p10, created_at: $p10 - 10800000, status:'done',
+                           done_at: $d10, done_on_time: false}),
+               (:Callback {id:'CB-11', customer_phone:'+16145550111', customer_name:'John Miller',
+                           staff:'Ryan Brooks', topic:'Service loaner arrangement',
+                           promised_at: $p11, created_at: $p11 - 10800000, status:'done',
+                           done_at: $d11, done_on_time: true})
         """, params={"p1": biz(-1, 16, 0), "c1": biz(-1, 9, 30),
                      "p2": cb2_due, "c2": _now - 3600 * 1000,
-                     "p3": biz(-2, 14, 0), "c3": biz(-3, 10, 0), "d3": biz(-2, 13, 40)})
+                     "p3": biz(-2, 14, 0), "c3": biz(-3, 10, 0), "d3": biz(-2, 13, 40),
+                     "p4": biz(-4, 11, 0), "d4": biz(-4, 10, 35),
+                     "p5": biz(-5, 15, 0), "d5": biz(-5, 14, 20),
+                     "p6": biz(-6, 12, 30), "d6": biz(-6, 12, 5),
+                     "p7": biz(-8, 10, 0), "d7": biz(-8, 9, 45),
+                     "p8": biz(-9, 16, 0), "d8": biz(-9, 15, 30),
+                     "p9": biz(-11, 13, 0), "d9": biz(-11, 12, 40),
+                     "p10": biz(-12, 14, 0), "d10": biz(-12, 15, 10),
+                     "p11": biz(-13, 11, 30), "d11": biz(-13, 11, 0)})
 
-    # --- Staff promises (FICTIONAL): "promised a spare key, still waiting" ---
+    # --- Staff promises (FICTIONAL): one deliberately overdue example
+    # (Emily's spare key, due yesterday); kept promises balance it ---
     graph.query("""
         CREATE (:Promise {id:'PR-1', customer_phone:'+14155550198', customer_name:'Emily Carter',
-                          staff:'Jake Turner', promise:'Spare key will be shipped to customer',
+                          staff:'Jake Turner', promise:'Ship the spare key to Emily Carter',
                           deadline_at: $d1, created_at: $c1, status:'pending',
                           source:'staff', callback_id:''}),
                (:Promise {id:'PR-2', customer_phone:'+13125550176', customer_name:'Mike Davis',
                           staff:'Ryan Brooks', promise:'Bumper scratch repair completed by Friday',
                           deadline_at: $d2, created_at: $c2, status:'pending',
+                          source:'staff', callback_id:''}),
+               (:Promise {id:'PR-3', customer_phone:'+12125550143', customer_name:'Sarah Johnson',
+                          staff:'Jake Turner', promise:'Send the Sportage window sticker and price breakdown',
+                          deadline_at: $d3, created_at: $c3, status:'done', done_at: $k3,
+                          source:'staff', callback_id:''}),
+               (:Promise {id:'PR-4', customer_phone:'+16145550111', customer_name:'John Miller',
+                          staff:'Ryan Brooks', promise:'Confirm the RAV4 service loaner for Monday',
+                          deadline_at: $d4, created_at: $c4, status:'done', done_at: $k4,
                           source:'staff', callback_id:''})
-        """, params={"d1": biz(-5, 17, 0), "c1": biz(-10, 10, 0),
-                     "d2": biz(2, 17, 0), "c2": biz(-1, 11, 0)})
+        """, params={"d1": biz(-1, 17, 0), "c1": biz(-3, 10, 0),
+                     "d2": biz(2, 17, 0), "c2": biz(-1, 11, 0),
+                     "d3": biz(-4, 12, 0), "c3": biz(-5, 9, 0), "k3": biz(-4, 11, 15),
+                     "d4": biz(-6, 15, 0), "c4": biz(-7, 10, 30), "k4": biz(-6, 14, 5)})
 
     # --- Service history (FICTIONAL): days since last service per vehicle ---
     _D = 24 * 3600 * 1000
