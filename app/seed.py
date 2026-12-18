@@ -24,6 +24,10 @@ def seed():
         graph._rels.clear()
         graph._next_id = 1
         graph._seed()
+        # Persist the fresh seed so other instances reset too — an
+        # explicit Reset is the ONLY path that clears demo captures.
+        from app.graph import persist_demo_graph
+        persist_demo_graph()
         print("Seeded (FICTIONAL demo data, memory mode):")
         for label, c in sorted(graph.stats().items()):
             print(f"  {label}: {c}")

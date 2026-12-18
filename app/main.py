@@ -62,9 +62,11 @@ class _TenantMiddleware:
                 slug = "demo"
             _tenant_var.set(slug)
         await self.app(scope, receive, send)
-        # Persist the tenant's workspace graph after any write request, so
-        # tenant data survives cold starts when a store is configured.
-        if (scope.get("type") == "http" and slug != "demo"
+        # Persist the workspace graph after any write request, so data
+        # survives cold starts when a store is configured. The demo
+        # workspace persists too — demo captures must not vanish when a
+        # later request lands on a different serverless instance.
+        if (scope.get("type") == "http"
                 and scope.get("method") not in ("GET", "HEAD", "OPTIONS")):
             try:
                 G.persist_tenant_graph(slug)

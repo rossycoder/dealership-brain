@@ -58,12 +58,75 @@ def get_last_error():
     return _last_error
 
 
+_demo_snap_ts = 0
+_demo_sync_at = 0.0
+
+
+def _demo_store_record():
+    """The persisted demo-graph snapshot record, or None."""
+    try:
+        from app import store as _S
+        s = _S.get_store()
+        if s is None:
+            return None
+        return s.get("TenantGraph", "slug", "demo")
+    except Exception:
+        return None
+
+
 def _get_memory_graph():
-    global _memory_graph
+    global _memory_graph, _demo_snap_ts
     if _memory_graph is None:
         from app.memory_graph import MemoryGraph
-        _memory_graph = MemoryGraph()
+        _memory_graph = MemoryGraph(seed_demo=False)
+        rec = _demo_store_record()
+        if rec and rec.get("graph"):
+            # Restore the shared demo state (user captures included) so a
+            # cold serverless instance continues where the last one left off
+            # instead of reseeding and silently dropping demo work.
+            _memory_graph.restore(rec["graph"])
+            _demo_snap_ts = int(rec.get("ts") or 0)
+        else:
+            _memory_graph._seed()
+            persist_demo_graph()
     return _memory_graph
+
+
+def _sync_demo_graph():
+    """Pull a newer persisted demo snapshot into this process, so work
+    done on another serverless instance (e.g. a staff quick-capture)
+    is visible here instead of vanishing. Throttled to ~1s."""
+    global _demo_snap_ts, _demo_sync_at
+    import time as _t
+    now = _t.time()
+    if now - _demo_sync_at < 1.0:
+        return
+    _demo_sync_at = now
+    rec = _demo_store_record()
+    if rec and rec.get("graph") and int(rec.get("ts") or 0) > _demo_snap_ts:
+        _get_memory_graph().restore(rec["graph"])
+        _demo_snap_ts = int(rec.get("ts") or 0)
+
+
+def persist_demo_graph():
+    """Write the demo memory graph to the persistent store (best-effort).
+    Without this, demo captures lived only in one serverless instance's
+    memory and disappeared on the next cold instance."""
+    global _demo_snap_ts
+    if _memory_graph is None:
+        return
+    try:
+        from app import store as _S
+        s = _S.get_store()
+        if s is None:
+            return
+        import time as _t
+        ts = int(_t.time() * 1000)
+        s.put("TenantGraph", "slug", "demo",
+              {"ts": ts, "graph": _memory_graph.snapshot()})
+        _demo_snap_ts = ts
+    except Exception:
+        pass
 
 
 def _is_memory(graph):
@@ -144,7 +207,10 @@ def get_graph(auto_seed=True):
     except Exception:
         return _get_memory_graph(), "memory"
     if mode == "memory":
-        # get_db already returned the memory graph directly
+        # get_db already returned the memory graph directly; pull any
+        # newer persisted demo snapshot so captures from other instances
+        # are visible here.
+        _sync_demo_graph()
         return db, mode
     graph = db.select_graph(GRAPH_NAME)
     # Lazy schema ensure: idempotent, and guarantees indexes exist even when
@@ -192,10 +258,14 @@ def _get_tenant_memory_graph(slug):
 
 def persist_tenant_graph(slug):
     """Write a tenant's in-memory graph back to the persistent store.
-    Called after write requests (see app.main middleware). No-op for the
-    demo workspace, for FalkorDB-backed tenants (already durable), and
-    when no store is configured. Best-effort by design."""
-    if not slug or slug == "demo":
+    Called after write requests (see app.main middleware). The demo
+    workspace persists too — otherwise demo captures vanish across
+    serverless instances. No-op for FalkorDB-backed tenants (already
+    durable) and when no store is configured. Best-effort by design."""
+    if not slug:
+        return
+    if slug == "demo":
+        persist_demo_graph()
         return
     g = _tenant_memory_graphs.get(slug)
     if g is None:
@@ -1361,6 +1431,13 @@ def pilot_report(graph, tz=None):
         saved.append(f"{missed_open} item{'s' if missed_open != 1 else ''} "
                      f"still need attention right now — they are listed in "
                      f"the tracker, not lost.")
+    if missed_open and not escalations:
+        # Truthful zero: overdue items exist but no Promise Watch check
+        # has escalated them yet — say so instead of implying all is well.
+        saved.append("No escalations have been raised yet because the "
+                     "Promise Watch check has not run on these overdue "
+                     "items — run it from the Promise Tracker and they "
+                     "will reach the manager with recovery drafts.")
 
     return {
         "generated_at": now_ms,
