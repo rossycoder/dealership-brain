@@ -27,6 +27,7 @@ from app import graph as G
 from app import accounts
 from app import agents
 from app import llm
+from app import mailer
 from app import timeutil
 
 app = FastAPI(title="Dealership Brain — Graph Hacks prep")
@@ -138,6 +139,7 @@ def status():
             "store": accounts.store_name(),
         },
         "llm_provider": llm.provider_name(),
+        "email_channel": mailer.channel_name(),
         "demo_data": True,
         "demo_data_note": "All customers, vehicles, tickets are FICTIONAL demo data.",
     }
@@ -207,6 +209,7 @@ def reseed():
                             status_code=403)
     from app import seed as seedmod  # lazy: only needed for manual reseeds
     seedmod.seed()
+    accounts.reset_demo_timezone()
     return {"ok": True, "note": "reseeded with FICTIONAL demo data"}
 
 
@@ -695,7 +698,249 @@ def callback_alert(cb_id: str):
 @app.get("/api/alerts")
 def get_alerts(limit: int = 50):
     graph = _need_graph()
-    return {"alerts": G.list_alerts(graph, max(1, min(int(limit), 200)))}
+    return {"alerts": G.list_alerts(graph, max(1, min(int(limit), 200))),
+            "email_channel": mailer.channel_name(),
+            "workspace": _current_slug()}
+
+
+# ---------------------------------------------------------------------------
+# Staff promise quick-capture — "I'll call Ahmed back at 3"
+# ---------------------------------------------------------------------------
+
+class StaffCaptureIn(BaseModel):
+    text: str
+    staff: str = ""            # who is typing (the owner unless named in text)
+    confirm: bool = False      # False = parse preview only, nothing saved
+    # Editable preview fields, sent back on confirm:
+    customer_name: str = ""
+    customer_phone: str = ""
+    promise_text: str = ""
+    deadline_local: str = ""   # 'YYYY-MM-DDTHH:MM' in the workspace timezone
+    kind: str = ""             # 'callback' | 'promise' (from the preview)
+
+
+@app.get("/api/staff/context")
+def staff_context():
+    """Team members + customers for the quick-capture pickers."""
+    graph = _need_graph()
+    return {"staff": G.list_staff(graph), "customers": G.list_customers(graph),
+            "timezone": str(_ws_tz())}
+
+
+@app.post("/api/staff/promise-capture")
+def staff_promise_capture(body: StaffCaptureIn):
+    """Capture a promise from one plain staff sentence.
+
+    confirm=False returns an editable preview (customer, owner, deadline,
+    promise wording, and anything still missing) and saves nothing.
+    confirm=True creates the promise — plus a linked callback when the
+    sentence is a callback commitment — through the same machinery as
+    the forms, escalating immediately if the deadline already passed."""
+    import time as _t
+    graph = _need_graph()
+    tz = _ws_tz()
+    staff_rows = G.list_staff(graph)
+    staff_names = [s["name"] for s in staff_rows if s.get("name")]
+    default_staff = body.staff.strip() or (staff_names[0] if staff_names else "")
+    parsed = agents.parse_staff_promise(body.text, tz, G.list_customers(graph),
+                                        staff_names, default_staff)
+    preview = {
+        "kind": parsed["kind"],
+        "customer_name": parsed["customer_name"],
+        "customer_phone": parsed["customer_phone"],
+        "customer_known": parsed["customer_known"],
+        "owner": parsed["owner"],
+        "promise_text": parsed["promise_text"],
+        "topic": parsed["topic"],
+        "deadline_local": (timeutil.fmt_ms(timeutil.to_ms(parsed["deadline"]), tz)
+                           if parsed["deadline"] else ""),
+        "deadline_input": (parsed["deadline"].strftime("%Y-%m-%dT%H:%M")
+                           if parsed["deadline"] else ""),
+        "deadline_label": parsed["deadline_label"],
+        "rolled_from_local": (timeutil.fmt_ms(
+            timeutil.to_ms(parsed["rolled_from"]), tz)
+            if parsed["rolled_from"] else ""),
+        "missing": parsed["missing"],
+        "timezone": str(tz),
+    }
+    if not body.confirm:
+        return {"ok": True, "preview": preview}
+
+    # Confirm: the (possibly edited) preview fields are the truth.
+    customer_name = body.customer_name.strip() or parsed["customer_name"]
+    customer_phone = body.customer_phone.strip() or parsed["customer_phone"]
+    promise_text = body.promise_text.strip() or parsed["promise_text"]
+    owner = body.staff.strip() or parsed["owner"] or default_staff
+    kind = body.kind.strip() or parsed["kind"]
+    local_dt = timeutil.parse_local(body.deadline_local, tz)
+    if local_dt is not None:
+        deadline_ms = timeutil.to_ms(local_dt)
+    elif parsed["deadline"] is not None:
+        deadline_ms = timeutil.to_ms(parsed["deadline"])
+    else:
+        return JSONResponse(
+            {"ok": False, "error": "a deadline is required — pick a date and time",
+             "preview": preview}, status_code=400)
+    if not customer_name:
+        return JSONResponse(
+            {"ok": False, "error": "a customer name is required",
+             "preview": preview}, status_code=400)
+
+    resp = {"ok": True, "kind": kind, "customer_name": customer_name,
+            "customer_phone": customer_phone, "owner": owner,
+            "promise_text": promise_text,
+            "deadline_at_local": timeutil.fmt_ms(deadline_ms, tz),
+            "timezone": str(tz)}
+    if kind == "callback":
+        cb_id = G.add_callback(graph, customer_phone, customer_name, owner,
+                               parsed["topic"] or "Callback promised by staff",
+                               deadline_ms)
+        pr_id = G.add_promise(graph, customer_phone, customer_name, owner,
+                              promise_text, deadline_ms,
+                              source="staff-chat", callback_id=cb_id)
+        resp["callback_id"] = cb_id
+        resp["id"] = pr_id
+        if deadline_ms <= int(_t.time() * 1000):
+            try:
+                resp["alert"] = G.send_callback_alert(graph, cb_id, tz=tz)
+                resp["escalated"] = True
+            except Exception:
+                resp["escalated"] = False
+    else:
+        pr_id = G.add_promise(graph, customer_phone, customer_name, owner,
+                              promise_text, deadline_ms, source="staff-chat")
+        resp["id"] = pr_id
+        if deadline_ms <= int(_t.time() * 1000):
+            try:
+                resp["alert"] = G.send_promise_alert(graph, pr_id, tz=tz)
+                resp["escalated"] = True
+            except Exception:
+                resp["escalated"] = False
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Pilot report — the one page that shows what the pilot saved
+# ---------------------------------------------------------------------------
+
+@app.get("/api/report/pilot")
+def pilot_report():
+    graph = _need_graph()
+    rep = G.pilot_report(graph, tz=_ws_tz())
+    rep["workspace_name"] = _dealer_brand()
+    rep["workspace"] = _current_slug()
+    return JSONResponse(rep)
+
+
+# ---------------------------------------------------------------------------
+# Workspace timezone setting
+# ---------------------------------------------------------------------------
+
+class TimezoneIn(BaseModel):
+    timezone: str
+
+
+@app.post("/api/workspace/timezone")
+def set_timezone(body: TimezoneIn):
+    """Change the workspace timezone. Real workspaces persist it (the
+    request's session selects the workspace); the public demo keeps the
+    change until the next reseed, and says so."""
+    slug = _current_slug()
+    tz_name, err = accounts.set_workspace_timezone(slug, body.timezone)
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    return {"ok": True, "timezone": tz_name, "workspace": slug,
+            "note": ("Demo timezone changed — it resets when the demo "
+                     "data is reset." if slug == "demo" else
+                     "Workspace timezone saved.")}
+
+
+# ---------------------------------------------------------------------------
+# Recovery draft approval + sending
+# ---------------------------------------------------------------------------
+
+class ApproveIn(BaseModel):
+    approved_by: str = "Manager"
+
+
+class SendIn(BaseModel):
+    to_email: str = ""
+    sent_by: str = "Manager"
+
+
+@app.post("/api/alerts/{al_id}/approve")
+def approve_alert(al_id: str, body: ApproveIn):
+    import time as _t
+    graph = _need_graph()
+    alert = G.get_alert(graph, al_id)
+    if not alert:
+        return JSONResponse({"ok": False, "error": "alert not found"},
+                            status_code=404)
+    if not alert.get("recovery_draft"):
+        return JSONResponse({"ok": False,
+                             "error": "this alert has no recovery draft"},
+                            status_code=400)
+    updated = G.update_alert(graph, al_id, {
+        "approval_status": "approved",
+        "approved_at": int(_t.time() * 1000),
+        "approved_by": body.approved_by.strip() or "Manager"})
+    return {"ok": True, "alert": updated,
+            "email_channel": mailer.channel_name(),
+            "workspace": _current_slug()}
+
+
+@app.post("/api/alerts/{al_id}/send")
+def send_alert(al_id: str, body: SendIn):
+    """Send an APPROVED recovery draft by email.
+
+    Demo workspace: never emails anyone — records the honest
+    'demo_would_send' state. Real workspace: sends only when an SMTP
+    channel is configured and a valid customer email is given; the
+    alert is marked sent only when the SMTP server accepted it."""
+    import time as _t
+    graph = _need_graph()
+    alert = G.get_alert(graph, al_id)
+    if not alert:
+        return JSONResponse({"ok": False, "error": "alert not found"},
+                            status_code=404)
+    if alert.get("approval_status") != "approved":
+        return JSONResponse(
+            {"ok": False, "error": "approve the draft before sending"},
+            status_code=400)
+    if alert.get("send_status") == "sent":
+        return {"ok": True, "alert": alert, "already_sent": True}
+    slug = _current_slug()
+    if slug == "demo":
+        updated = G.update_alert(graph, al_id, {
+            "send_status": "demo_would_send",
+            "send_channel": "demo",
+            "send_note": ("Demo workspace — no real email was sent. In a "
+                          "real workspace this sends by email once an "
+                          "email channel is connected.")})
+        return {"ok": True, "alert": updated, "sent": False, "demo": True}
+    to_email = body.to_email.strip() or alert.get("customer_email") or ""
+    if not mailer.valid_email(to_email):
+        return JSONResponse(
+            {"ok": False,
+             "error": "a valid customer email address is required to send"},
+            status_code=400)
+    brand = _dealer_brand()
+    subject = f"An update from {brand}"
+    sent, note = mailer.send_email(to_email, subject,
+                                   alert.get("recovery_draft") or "")
+    if sent:
+        updated = G.update_alert(graph, al_id, {
+            "send_status": "sent", "sent_at": int(_t.time() * 1000),
+            "send_channel": "email", "send_note": "",
+            "customer_email": to_email})
+        return {"ok": True, "alert": updated, "sent": True}
+    updated = G.update_alert(graph, al_id, {
+        "send_status": "send_failed", "send_channel": "email",
+        "send_note": note, "customer_email": to_email})
+    return JSONResponse(
+        {"ok": False, "error": note, "alert": updated,
+         "email_channel": mailer.channel_name()},
+        status_code=502 if mailer.smtp_configured() else 409)
 
 
 if __name__ == "__main__":

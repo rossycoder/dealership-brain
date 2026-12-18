@@ -589,6 +589,13 @@ table.cmp tr:last-child td{border-bottom:none}
   .guide-btn{flex:1;justify-content:flex-start}
   .partner-ctas .btn{flex:1;justify-content:center}
 }
+/* Pilot report printing: only the report page reaches paper/PDF. */
+@media print{
+  body.printing-report *{visibility:hidden !important}
+  body.printing-report #reportPrint,body.printing-report #reportPrint *{visibility:visible !important}
+  body.printing-report #reportPrint{position:absolute;left:0;top:0;width:100%;color:#111}
+  body.printing-report #reportPrint button{display:none !important}
+}
 
 </style>
 </head>
@@ -751,7 +758,7 @@ table.cmp tr:last-child td{border-bottom:none}
       <h2>Don&rsquo;t take our word for it. Run it.</h2>
       <p>This is the real product running on a fictional dealership, Velocity Motors. Chat as a customer on the left; watch the manager tools react on the right. Three guided runs get you to the point in under a minute:</p>
       <p class="demo-oneliner"><b>What Dealership Brain does:</b> it answers your leads 24/7 and tracks every callback promise your team makes — reminding the owner and escalating to the manager before the promise slips.</p>
-      <p class="demo-honest"><b>Honest note:</b> promises made in this website chat are captured automatically. Promises made on the phone, on WhatsApp, or in the showroom enter the system through the staff promise form for now — automatic phone and WhatsApp capture is not live yet.</p>
+      <p class="demo-honest"><b>Honest note:</b> promises made in this website chat are captured automatically, and staff can log a promise in plain words — <i>“I'll call Ahmed back at 3”</i> — in the Promise Tracker, no form needed. Automatic capture from phone calls and WhatsApp is not live yet.</p>
     </div>
     <div class="guide-bar" aria-label="Guided demo runs">
       <span class="gl">See it in under a minute</span>
@@ -825,6 +832,7 @@ table.cmp tr:last-child td{border-bottom:none}
         <button class="btn ghost" onclick="showCallbacks()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>Callback SLA <span id="cbAlert" style="margin-left:auto"></span></button>
         <button class="btn ghost" onclick="showPromises()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Promise tracker <span id="prAlert" style="margin-left:auto"></span></button>
         <button class="btn ghost" onclick="showAlerts()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 004 0"/></svg>Alert log</button>
+        <button class="btn ghost" onclick="showPilotReport()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Pilot report</button>
         <button class="btn ghost" onclick="showService()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14.5 6.5a4 4 0 015.6-3.6l-3 3 1.4 2.6 3.5-.5a4 4 0 01-5 4.6L8 21.5a2.1 2.1 0 01-3-3l8.5-8.5a4 4 0 011-3.5z"/></svg>Service updates</button>
         <button class="btn ghost" onclick="showNeighborhood()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5l7.5.3M7 8.3l3.6 7M16.4 10.2l-3 5.5"/></svg>Customer connections</button>
         <button class="btn ghost" onclick="showSmartMatch()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>Smart match</button>
@@ -838,6 +846,7 @@ table.cmp tr:last-child td{border-bottom:none}
           <div class="tab core-tab" onclick="tab('callbacks',this)" data-tab="callbacks" data-role="manager" data-core="manager">Callback SLA</div>
           <div class="tab core-tab" onclick="tab('watch',this)" data-tab="watch" data-role="manager" data-core="manager">Promise Watch</div>
           <div class="tab core-tab" onclick="tab('alerts',this)" data-tab="alerts" data-role="manager" data-core="manager">Alert Log</div>
+          <div class="tab core-tab" onclick="tab('report',this)" data-tab="report" data-role="manager" data-core="manager">Pilot report</div>
           <button class="tab morebtn" id="moreTabsBtn" type="button" aria-expanded="false" onclick="toggleMoreTabs()">More tools ▾</button>
           <div class="tab more-tab" onclick="tab('trace',this)" data-tab="trace" data-role="manager">Activity</div>
           <div class="tab more-tab" onclick="tab('service',this)" data-tab="service" data-role="manager">Service</div>
@@ -846,6 +855,7 @@ table.cmp tr:last-child td{border-bottom:none}
           <div class="tab more-tab" onclick="tab('map',this)" data-tab="map" data-role="manager">Connections</div>
           <div class="tab more-tab" onclick="tab('match',this)" data-tab="match" data-role="manager">Smart Match</div>
           <div class="tab more-tab" onclick="tab('team',this)" data-tab="team" data-role="manager">Staff leaderboard</div>
+          <div class="tab more-tab" onclick="tab('settings',this)" data-tab="settings" data-role="manager">Settings</div>
           <div class="tab core-tab" onclick="tab('trade',this)" data-tab="trade" data-role="customer" data-core="customer">Trade-in</div>
           <div class="tab core-tab" onclick="tab('drive',this)" data-tab="drive" data-role="customer" data-core="customer">Test drives</div>
           <div class="tab core-tab" onclick="tab('finance',this)" data-tab="finance" data-role="customer" data-core="customer">Finance</div>
@@ -866,6 +876,8 @@ table.cmp tr:last-child td{border-bottom:none}
         <div class="pane scroll" id="pane-drive"><div id="driveBody" style="color:var(--dim);font-size:13px">Loading test-drive booking…</div></div>
         <div class="pane scroll" id="pane-finance"><div id="financeBody" style="color:var(--dim);font-size:13px">Loading finance calculator…</div></div>
         <div class="pane scroll" id="pane-memory"><div id="memBody" style="color:var(--dim);font-size:13px">Loading customer notes…</div></div>
+        <div class="pane scroll" id="pane-report"><div id="repBody" style="color:var(--dim);font-size:13px">Loading pilot report…</div></div>
+        <div class="pane scroll" id="pane-settings"><div id="setBody" style="color:var(--dim);font-size:13px">Loading settings…</div></div>
       </div>
     </div>
   </div>
@@ -915,7 +927,7 @@ table.cmp tr:last-child td{border-bottom:none}
           <tr><td>Captures the promise itself, with a timestamp</td><td class="us"><span class="yes">Yes</span> — from the conversation</td><td>Logs calls after the fact, if reps enter them</td><td>Answers questions; commitments aren&rsquo;t tracked</td></tr>
           <tr><td>Watches the deadline</td><td class="us"><span class="yes">Yes</span> — reminder before it&rsquo;s due</td><td><span class="part">Manual</span> tasks and lists</td><td><span class="no">No</span></td></tr>
           <tr><td>Escalates to the manager before it slips</td><td class="us"><span class="yes">Yes</span> — with the full record</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
-          <tr><td>Recovery draft ready to send</td><td class="us"><span class="yes">Yes</span> — manager approves first</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
+          <tr><td>Recovery draft ready to send</td><td class="us"><span class="yes">Yes</span> — manager approves, then sends by email</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
           <tr><td>Remembers the customer next visit</td><td class="us"><span class="yes">Yes</span> — vehicles, tickets, past promises</td><td><span class="yes">Yes</span> — if it was logged</td><td>Usually session-only</td></tr>
           <tr><td>Answers leads 24/7</td><td class="us"><span class="yes">Yes</span></td><td><span class="no">No</span> — it&rsquo;s a database, not a live assistant</td><td><span class="yes">Yes</span></td></tr>
           <tr><td>Price on the page, no sales call</td><td class="us"><span class="yes">Yes</span> — Care $600/mo</td><td>Usually quote-based</td><td>Varies</td></tr>
@@ -931,13 +943,13 @@ table.cmp tr:last-child td{border-bottom:none}
     <div class="sec-head">
       <p class="mkt-eyebrow">Manager tools</p>
       <h2>What the manager sees</h2>
-      <p class="lede">Four tools, one job: no promise dies quietly. Each one is live in the demo above — open them and look.</p>
+      <p class="lede">Five tools, one job: no promise dies quietly. Each one is live in the demo above — open them and look.</p>
     </div>
     <div class="toolcards">
       <div class="toolcard">
         <div class="tic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div>
         <h3>Promise tracker</h3>
-        <p>Every commitment your team makes, with a deadline and an owner — including the ones captured straight from chat.</p>
+        <p>Every commitment your team makes, with a deadline and an owner — captured from chat automatically, or typed by staff in one plain sentence: <i>“I'll call Ahmed back at 3.”</i></p>
         <button class="mini" type="button" onclick="showPromises();document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Open in the demo</button>
       </div>
       <div class="toolcard">
@@ -955,8 +967,14 @@ table.cmp tr:last-child td{border-bottom:none}
       <div class="toolcard">
         <div class="tic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 004 0"/></svg></div>
         <h3>Alert log</h3>
-        <p>Every escalation recorded with its recovery draft. The manager approves before anything reaches the customer.</p>
+        <p>Every escalation recorded with its recovery draft. The manager approves it, then sends it by email — nothing reaches the customer without that approval.</p>
         <button class="mini" type="button" onclick="showAlerts();document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Open in the demo</button>
+      </div>
+      <div class="toolcard">
+        <div class="tic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div>
+        <h3>Pilot report</h3>
+        <p>One page that proves the value: promises captured, kept on time, escalations caught — counted from your own records, ready to print.</p>
+        <button class="mini" type="button" onclick="showPilotReport();document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Open in the demo</button>
       </div>
     </div>
     <p class="mkt-note">Plus the customer side: 24/7 lead answers with memory across visits, test-drive booking, trade-in valuation, finance pre-check, and Smart Match follow-ups when new inventory lands.</p>
@@ -1004,8 +1022,8 @@ table.cmp tr:last-child td{border-bottom:none}
       <details><summary>How is my customer data kept private and secure?</summary><p>Every dealership gets its own private workspace. Your data is never shared with other dealerships and never sold. Passwords are stored hashed, never in plain text. Login is by email and password (at least 8 characters).</p></details>
       <details><summary>What is the real contact email — and who supports me?</summary><p>Our email is <b>rozeena.careers031@gmail.com</b>. Support is founder-led: Rozeena, who built Dealership Brain, handles onboarding and support personally. Care includes email support; Growth includes priority email support.</p></details>
       <details><summary>Does any real dealership use this yet? Can I get a reference?</summary><p>Not yet — Dealership Brain is new, and the first dealerships are being onboarded now. Our public demo (“Velocity Motors”) uses fictional data and says so openly. We can’t offer a customer reference today, but we’re happy to walk you through the product and answer anything by email.</p></details>
-      <details><summary>Will this work alongside our CRM/DMS, or replace it?</summary><p>Alongside it — Dealership Brain does not replace your CRM or DMS. Today it runs in its own private workspace: promises from the website chat are captured automatically, and promises made on the phone, on WhatsApp, or in the showroom are logged through the staff promise form. A direct CRM/DMS integration is not available yet, and we won’t claim one until it exists.</p></details>
-      <details><summary>How do phone, WhatsApp and showroom promises get into the system?</summary><p>Through the staff promise form: a team member logs who was promised what, and by when — it takes seconds, and from that moment the deadline is watched and escalated like any other promise. Promises made in the website chat are captured automatically. Automatic capture from phone calls and WhatsApp is not live yet.</p></details>
+      <details><summary>Will this work alongside our CRM/DMS, or replace it?</summary><p>Alongside it — Dealership Brain does not replace your CRM or DMS. Today it runs in its own private workspace: promises from the website chat are captured automatically, and promises made on the phone, on WhatsApp, or in the showroom are logged by staff in one plain sentence. A direct CRM/DMS integration is not available yet, and we won’t claim one until it exists.</p></details>
+      <details><summary>How do phone, WhatsApp and showroom promises get into the system?</summary><p>Two ways today. Promises made in the website chat are captured automatically. For everything else, a team member types one plain sentence in the Promise Tracker — <i>“I'll call Ahmed back at 3”</i> — confirms what the system captured, and the deadline is watched and escalated like any other promise; a classic form is there too. Automatic capture from phone calls and WhatsApp is not live yet.</p></details>
     </div>
   </section>
 
@@ -1185,7 +1203,8 @@ function toggleMoreTabs(){
    except Drive, whose bookings list refreshes on every open. */
 const TAB_LOADERS={callbacks:()=>showCallbacks(),promises:()=>showPromises(),
   alerts:()=>showAlerts(),service:()=>showService(),churn:()=>showChurn(),
-  graph:()=>showStats(),team:()=>showLeaderboard()};
+  graph:()=>showStats(),team:()=>showLeaderboard(),
+  report:()=>showPilotReport(),settings:()=>showSettings()};
 const TAB_FORM_LOADERS={trade:()=>showTradeIn(),finance:()=>showFinance(),
   drive:()=>showTestDrive(),memory:()=>showMemory(),map:()=>showNeighborhood(),
   match:()=>showSmartMatch()};
@@ -1599,12 +1618,83 @@ async function refreshAlerts(){
 }
 
 // ================= ALERT LOG (escalation audit trail) =================
+function draftActionsHtml(a,emailChannel,isDemoWs){
+  const id=esc(a.id||'');
+  if(a.send_status==='sent'){
+    return `<div style="margin-top:8px"><span class="badge done">sent by email ✓</span>
+      <span style="color:var(--dim);font-size:12px"> to ${esc(a.customer_email||'')} · ${fmtWhen(a.sent_at)} · approved by ${esc(a.approved_by||'Manager')}</span></div>`;
+  }
+  if(a.approval_status!=='approved'){
+    return `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="mini" type="button" onclick="approveDraft('${id}')">✓ Approve draft</button>
+      <span style="color:var(--dim);font-size:12px">Nothing reaches the customer until you approve.</span></div>
+      <div id="draftact-${id}"></div>`;
+  }
+  const approvedLine=`<span class="badge done">approved ✓</span> <span style="color:var(--dim);font-size:12px">by ${esc(a.approved_by||'Manager')} · ${fmtWhen(a.approved_at)}</span>`;
+  if(a.send_status==='demo_would_send'){
+    return `<div style="margin-top:8px">${approvedLine}<br>
+      <span style="color:var(--dim);font-size:12px">Demo workspace — no real email was sent. In your own workspace this sends by email once an email channel is connected.</span>
+      <div style="margin-top:6px"><button class="mini" type="button" onclick="copyDraft('${id}')">📋 Copy text</button></div></div>`;
+  }
+  const failed=a.send_status==='send_failed'
+    ?`<div style="color:var(--warn);font-size:12px;margin-top:4px">Last send attempt failed: ${esc(a.send_note||'')}</div>`:'';
+  const sendUi=isDemoWs
+    ?`<button class="mini" type="button" onclick="sendDraft('${id}')">✉ Send by email (demo)</button>`
+    :(emailChannel==='smtp'
+      ?`<input id="sendmail-${id}" placeholder="Customer email" value="${esc(a.customer_email||'')}" style="max-width:230px">
+        <button class="mini" type="button" onclick="sendDraft('${id}')">✉ Send by email</button>`
+      :`<span style="color:var(--dim);font-size:12px">No email channel is connected to this workspace yet — copy the approved text and send it from your own email.</span>`);
+  return `<div style="margin-top:8px">${approvedLine}${failed}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+      ${sendUi}
+      <button class="mini" type="button" onclick="copyDraft('${id}')">📋 Copy text</button>
+    </div>
+    <div id="draftact-${id}"></div></div>`;
+}
+async function approveDraft(id){
+  try{
+    const j=await (await fetch('/api/alerts/'+encodeURIComponent(id)+'/approve',
+      {method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({approved_by:'Manager'})})).json();
+    if(!j.ok)throw new Error(j.error||'approval failed');
+    toast('Draft approved — you can send it now.');
+    showAlerts();
+  }catch(e){toast('❌ '+e.message);}
+}
+async function sendDraft(id){
+  const slot=$('draftact-'+CSS.escape(id));
+  if(slot)slot.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> sending…';
+  try{
+    const mailEl=$('sendmail-'+CSS.escape(id));
+    const j=await (await fetch('/api/alerts/'+encodeURIComponent(id)+'/send',
+      {method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({to_email:mailEl?mailEl.value.trim():'',sent_by:'Manager'})})).json();
+    if(j.sent)toast('Recovery email sent ✓');
+    else if(j.demo)toast('Demo: marked as would-send — no real email sent.');
+    else if(!j.ok)throw new Error(j.error||'send failed');
+    showAlerts();
+  }catch(e){
+    if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
+    showAlerts();
+  }
+}
+async function copyDraft(id){
+  try{
+    const j=await (await fetch('/api/alerts?limit=50')).json();
+    const a=(j.alerts||[]).find(x=>x.id===id);
+    if(!a||!a.recovery_draft)throw new Error('draft not found');
+    await navigator.clipboard.writeText(a.recovery_draft);
+    toast('Recovery text copied — paste it into your email.');
+  }catch(e){toast('❌ '+e.message);}
+}
 async function showAlerts(){
   goTab('alerts');const b=$('alBody');
   b.innerHTML='<span class="spin" style="border-top-color:var(--warn)"></span> loading alert log…';
   try{
     const j=await (await fetch('/api/alerts?limit=50')).json();
     const rows=j.alerts||[];
+    const emailChannel=j.email_channel||'not_configured';
+    const isDemoWs=(j.workspace||'demo')==='demo';
     b.innerHTML=(rows.length?rows.map(a=>{
       const badge=a.outcome==='webhook_sent'?`<span class="badge done">manager notified ✓</span>`
         :a.outcome==='webhook_failed'?`<span class="badge overdue">alert failed ❌</span>`
@@ -1615,7 +1705,7 @@ async function showAlerts(){
         :a.event==='promise_reminder'?'⏳ Promise reminder'
         :esc(a.event||'alert');
       const draft=a.recovery_draft
-        ?`<div class="draftbox"><span class="dlabel">📝 Recovery draft — manager approves before sending</span>${esc(a.recovery_draft)}</div>`:'';
+        ?`<div class="draftbox"><span class="dlabel">📝 Recovery draft — manager approves before sending</span>${esc(a.recovery_draft)}${draftActionsHtml(a,emailChannel,isDemoWs)}</div>`:'';
       const staffMsg=a.message?`<div class="wamsg">🧑‍💼 <b>Staff alert:</b>\n${esc(a.message)}</div>`:'';
       return `<div class="cbrow" style="margin-bottom:8px">
         <div class="rowhead"><b>${ev}</b>${badge}</div>
@@ -1639,6 +1729,173 @@ async function refreshBadges(){
   }catch(e){}
 }
 
+// ================= STAFF QUICK-CAPTURE =================
+let _staffCtx=null;
+async function loadStaffContext(){
+  if(_staffCtx)return _staffCtx;
+  try{_staffCtx=await (await fetch('/api/staff/context')).json();}
+  catch(e){_staffCtx={staff:[],customers:[]};}
+  return _staffCtx;
+}
+function staffOptionsHtml(){
+  const names=(_staffCtx&&_staffCtx.staff||[]).map(s=>s.name).filter(Boolean);
+  const list=names.length?names:['Ryan Brooks'];
+  return list.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+}
+let _capPreview=null;
+async function capturePromise(){
+  const text=($('capText')||{}).value?.trim();
+  const out=$('capOut');
+  if(!text){toast('Type the promise first — e.g. “I\'ll call Ahmed back at 3”.');return;}
+  if(out)out.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> reading your sentence…';
+  try{
+    await loadStaffContext();
+    const j=await (await fetch('/api/staff/promise-capture',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text,staff:($('capStaff')||{}).value||'',confirm:false})})).json();
+    if(!j.ok)throw new Error(j.error||'capture failed');
+    _capPreview=j.preview;
+    renderCapturePreview(text);
+  }catch(e){if(out)out.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;}
+}
+function renderCapturePreview(text){
+  const out=$('capOut');if(!out)return;
+  const p=_capPreview;
+  const missing=p.missing||[];
+  const missNote=missing.length
+    ?`<div class="alertbox" style="margin-bottom:8px">⚠️ One thing is missing: <b>${missing.map(m=>m==='customer'?'who is this promise to?':'by when?').join(' ')}</b> Fill it in below — nothing is saved until you confirm.</div>`:'';
+  const knownNote=p.customer_name
+    ?(p.customer_known?`<span style="color:var(--dim)">(known customer — phone on file)</span>`
+      :`<span style="color:var(--dim)">(new name — add their phone if you have it)</span>`):'';
+  const rolled=p.rolled_from_local
+    ?`<div style="color:var(--warn);font-size:12.5px;margin-top:4px">⏰ ${esc(p.rolled_from_local)} has already passed, so the deadline rolled to the next day — adjust below if that's wrong.</div>`:'';
+  out.innerHTML=`<div class="confirmbox" style="text-align:left;margin-top:10px">
+    <b>Here's what I captured</b> — check it, fix anything, then confirm:
+    ${missNote}
+    <div class="formgrid" style="margin-top:8px">
+      <label>Customer ${knownNote}</label>
+      <input id="capName" value="${esc(p.customer_name||'')}" placeholder="Customer name">
+      <label>Customer phone</label>
+      <input id="capPhone" value="${esc(p.customer_phone||'')}" placeholder="+1 614-555-0100">
+      <label>Promise owner</label>
+      <select id="capOwner">${staffOptionsHtml()}</select>
+      <label>Promise</label>
+      <input id="capPromise" value="${esc(p.promise_text||'')}">
+      <label>Deadline — date &amp; time (${zoneAbbr()||WS_TZ})</label>
+      <input id="capWhen" type="datetime-local" value="${esc(p.deadline_input||'')}" onclick="this.showPicker&&this.showPicker()">
+      ${quickTimeButtons('capWhen')}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+        <button class="btn" type="button" onclick="confirmCapture()">✓ Confirm — log this promise</button>
+        <button class="btn ghost" type="button" onclick="$('capOut').innerHTML=''">Cancel</button>
+      </div>
+      ${rolled}
+      <div style="color:var(--dim);font-size:12px">Type: ${p.kind==='callback'?'callback (also tracked as a promise)':'promise'} · captured from: “${esc(text)}”</div>
+    </div>
+  </div>`;
+  const ownerSel=$('capOwner');
+  if(ownerSel&&p.owner)ownerSel.value=p.owner;
+}
+async function confirmCapture(){
+  const body={text:($('capText')||{}).value?.trim()||'',
+    staff:($('capOwner')||{}).value||'',confirm:true,
+    customer_name:($('capName')||{}).value?.trim()||'',
+    customer_phone:($('capPhone')||{}).value?.trim()||'',
+    promise_text:($('capPromise')||{}).value?.trim()||'',
+    deadline_local:($('capWhen')||{}).value||'',
+    kind:(_capPreview&&_capPreview.kind)||''};
+  try{
+    const j=await (await fetch('/api/staff/promise-capture',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if(!j.ok)throw new Error(j.error||'could not log the promise');
+    window._newPrId=j.id||null;
+    await showPromises();refreshBadges();
+    const slot=$('prConfirm');
+    if(slot)slot.innerHTML=`<div class="confirmbox">✅ <b>Promise captured</b> — ${esc(j.promise_text)} for ${esc(j.customer_name)}, owner ${esc(j.owner)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). Promise Watch is guarding it now.${j.escalated?' It was already overdue, so the manager was alerted right away — see the Alert Log.':''}</div>`;
+    toast('Promise captured — due '+(j.deadline_at_local||''));
+  }catch(e){toast('❌ '+e.message);}
+}
+
+// ================= PILOT REPORT =================
+async function showPilotReport(){
+  goTab('report');const b=$('repBody');
+  b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> building your pilot report…';
+  try{
+    const j=await (await fetch('/api/report/pilot')).json();
+    if(j.timezone)WS_TZ=j.timezone;
+    const card=(num,label,sub)=>`<div style="flex:1 1 130px;border:1px solid rgba(148,163,184,.25);border-radius:12px;padding:12px;background:rgba(9,16,34,.55)">
+      <div style="font-size:26px;font-weight:800">${num}</div>
+      <div style="font-weight:600;font-size:13px">${label}</div>
+      <div style="color:var(--dim);font-size:12px">${sub||''}</div></div>`;
+    const pct=Math.max(0,Math.min(100,j.compliance_pct||0));
+    b.innerHTML=`<div id="reportPrint">
+      <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div>
+          <div style="font-size:19px;font-weight:800">Pilot report — ${esc(j.workspace_name||'')}</div>
+          <div style="color:var(--dim);font-size:12.5px">Promises and callbacks from ${esc(j.period_start_local||'')} to ${esc(j.generated_at_local||'')} (${esc(j.timezone||WS_TZ)})</div>
+        </div>
+        <button class="btn ghost" type="button" style="margin-left:auto" onclick="printReport()">🖨 Print / save PDF</button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        ${card(j.captured_total,'Promises captured',`${j.promises_captured} promises · ${j.callbacks_captured} callbacks`)}
+        ${card(j.kept_on_time,'Kept on time',`${j.kept_late} kept late`)}
+        ${card(j.missed_open,'Missed — needs attention',`${j.open_on_track} still on track`)}
+        ${card(j.escalations_raised,'Escalations raised',`${j.reminders_logged} reminders logged`)}
+        ${card(j.recoveries_approved,'Recoveries approved',`${j.recoveries_sent} sent by email`)}
+      </div>
+      <div style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;font-size:13px"><b>Kept-on-time rate</b><span>${pct}%</span></div>
+        <div style="height:12px;border-radius:8px;background:rgba(148,163,184,.2);overflow:hidden;margin-top:4px">
+          <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#38bdf8,#34d399)"></div>
+        </div>
+        <div style="color:var(--dim);font-size:12px;margin-top:4px">Kept on time ÷ everything that came due (kept + missed). Counted from this workspace's own records.</div>
+      </div>
+      <div style="margin-top:14px;border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:12px;background:rgba(56,189,248,.05)">
+        <div style="font-weight:700;margin-bottom:6px">What this saved you</div>
+        ${(j.saved_summary||[]).map(s=>`<div style="margin:4px 0">• ${esc(s)}</div>`).join('')||'<div style="color:var(--dim)">No promises recorded yet — capture the first one and this page fills itself in.</div>'}
+      </div>
+      <div style="color:var(--dim);font-size:12px;margin-top:10px">${esc(j.note||'')}</div>
+    </div>`;
+  }catch(e){b.textContent='Failed: '+e.message;}
+}
+function printReport(){
+  document.body.classList.add('printing-report');
+  window.print();
+  setTimeout(()=>document.body.classList.remove('printing-report'),400);
+}
+
+// ================= WORKSPACE SETTINGS =================
+const TZ_OPTIONS=['America/New_York','America/Toronto','America/Chicago','America/Winnipeg','America/Denver','America/Edmonton','America/Phoenix','America/Los_Angeles','America/Vancouver','America/Anchorage','Pacific/Honolulu','America/Halifax','America/St_Johns'];
+async function showSettings(){
+  goTab('settings');const b=$('setBody');
+  b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading settings…';
+  try{
+    const s=await (await fetch('/api/status')).json();
+    if(s.timezone)WS_TZ=s.timezone;
+    const isDemo=(s.workspace||'demo')==='demo';
+    b.innerHTML=`<div class="formgrid" style="max-width:520px">
+      <label>Workspace timezone</label>
+      <div style="color:var(--dim);font-size:12.5px">Every deadline, reminder and report uses this timezone, so “call back at 3” always means 3 PM at <b>your</b> dealership. Currently: <b>${esc(WS_TZ)}</b> (${esc(zoneAbbr())}).</div>
+      <select id="tzSelect">${TZ_OPTIONS.map(t=>`<option value="${t}"${t===WS_TZ?' selected':''}>${t.replace('_',' ')}</option>`).join('')}</select>
+      <button class="btn" type="button" onclick="saveTimezone()">Save timezone</button>
+      <div id="tzOut">${isDemo?'<div style="color:var(--dim);font-size:12px">Demo workspace: the change applies right away and resets when the demo data is reset. In your own workspace it is saved permanently.</div>':''}</div>
+    </div>`;
+  }catch(e){b.textContent='Failed: '+e.message;}
+}
+async function saveTimezone(){
+  const tz=($('tzSelect')||{}).value||'';
+  try{
+    const j=await (await fetch('/api/workspace/timezone',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({timezone:tz})})).json();
+    if(!j.ok)throw new Error(j.error||'could not save timezone');
+    WS_TZ=j.timezone;
+    const out=$('tzOut');
+    if(out)out.innerHTML=`<div class="confirmbox">✅ Timezone set to <b>${esc(j.timezone)}</b> (${esc(zoneAbbr())}). ${esc(j.note||'')} All times below now use it.</div>`;
+    toast('Timezone saved — '+j.timezone);
+    refreshBadges();
+    autoLoadTab(paneNameFor(_activeTabName));
+  }catch(e){toast('❌ '+e.message);}
+}
+
 // ================= PROMISE TRACKER =================
 async function showPromises(){
   goTab('promises');const b=$('prBody');
@@ -1646,13 +1903,26 @@ async function showPromises(){
   try{
     const j=await (await fetch('/api/promises')).json();
     if(j.timezone)WS_TZ=j.timezone;
+    await loadStaffContext();
     const rows=j.promises||[];
     const watchBar=`<div class="watchbar" id="promiseWatchBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid rgba(56,189,248,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:rgba(56,189,248,.05)">
       <span>🤖 <b>Promise Watch</b> — automatic check: reminders for promises due soon, manager alerts for overdue ones, every step written to the Alert Log.</span>
       <button class="btn ghost" style="margin-left:auto" onclick="runPromiseWatch()">▶ Run check</button>
     </div><div id="watchOut"></div>`;
-    const form=`<div class="formgrid" style="margin-bottom:12px">
-      <label>Log a staff promise (demo)</label>
+    const form=`<div class="capcard" style="border:1px solid rgba(56,189,248,.35);border-radius:12px;padding:12px;margin-bottom:12px;background:rgba(56,189,248,.06)">
+      <div style="font-weight:700;margin-bottom:2px">✍️ Quick promise capture</div>
+      <div style="color:var(--dim);font-size:12.5px;margin-bottom:8px">Type it the way you said it — <i>“I'll call Ahmed back at 3”</i> or <i>“Promised Sara the SUV price by tomorrow 10 AM”</i> — and the system logs the promise with its owner and deadline. You confirm before anything is saved.</div>
+      <div class="formgrid" style="margin-bottom:0">
+        <label>I am</label>
+        <select id="capStaff">${staffOptionsHtml()}</select>
+        <label>What did you promise?</label>
+        <input id="capText" placeholder="I'll call Ahmed back at 3" onkeydown="if(event.key==='Enter'){event.preventDefault();capturePromise();}">
+        <button class="btn" type="button" onclick="capturePromise()">Capture promise</button>
+      </div>
+      <div id="capOut"></div>
+    </div>
+    <div class="formgrid" style="margin-bottom:12px">
+      <label>Or log a staff promise with the form (demo)</label>
       <input id="prName" placeholder="Customer name">
       <input id="prPhone" placeholder="Customer phone e.g. +1 614-555-0100">
       <input id="prText" placeholder="Promise e.g. Spare key shipped tomorrow">
@@ -1667,7 +1937,7 @@ async function showPromises(){
         :`<span class="badge due">due in ${fmtDur(p.due_in_ms)}</span>`;
       return `<div class="prrow${p.overdue&&p.status!=='done'?' overdue':''}${window._newPrId===p.id?' newrow':''}" data-pr-id="${esc(p.id)}" style="${p.overdue&&p.status!=='done'?'border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.05)':''}">
         <div class="rowhead"><b>“${esc(p.promise)}”</b>${badge}</div>
-        <div class="sub">👤 ${esc(p.customer_name)} · 🧑‍💼 promised by ${esc(p.staff)}<br>deadline ${fmtWhen(p.deadline_at)}${p.source==='chat'?` · 💬 captured from chat${p.callback_id?' ('+esc(p.callback_id)+')':''}`:''}</div>
+        <div class="sub">👤 ${esc(p.customer_name)} · 🧑‍💼 promised by ${esc(p.staff)}<br>deadline ${fmtWhen(p.deadline_at)}${p.source==='chat'?` · 💬 captured from chat${p.callback_id?' ('+esc(p.callback_id)+')':''}`:p.source==='staff-chat'?` · ✍️ captured from staff quick-entry${p.callback_id?' ('+esc(p.callback_id)+')':''}`:''}</div>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
         ${p.status!=='done'?`<button class="mini" onclick="completePromise('${esc(p.id)}')">✓ Mark kept</button>`:''}
         ${p.overdue&&p.status!=='done'?`<button class="mini" onclick="sendPromiseAlert('${esc(p.id)}')">📢 Manager alert</button>`:''}
@@ -2159,6 +2429,7 @@ function chipSend(el){$('msg').value=el.textContent;send();}
     <h3 id="authTitle">Welcome back</h3>
     <div class="field" id="fDealership"><label>Dealership name</label><input id="aDealer" placeholder="e.g. City Motors"></div>
     <div class="field" id="fOwner"><label>Your name</label><input id="aOwner" placeholder="Your full name"></div>
+    <div class="field" id="fTimezone"><label>Dealership timezone</label><select id="aTz"></select></div>
     <div class="field"><label>Email</label><input id="aEmail" type="email" placeholder="you@dealership.com"></div>
     <div class="field"><label>Password (min 8 characters)</label><input id="aPass" type="password" placeholder="••••••••"></div>
     <div class="autherr" id="authErr"></div>
@@ -2249,6 +2520,18 @@ function switchAuth(mode){
   document.getElementById('authTitle').textContent = mode === 'signup' ? 'Start your free trial' : 'Welcome back';
   document.getElementById('fDealership').style.display = mode === 'signup' ? '' : 'none';
   document.getElementById('fOwner').style.display = mode === 'signup' ? '' : 'none';
+  var fTz = document.getElementById('fTimezone');
+  if (fTz) {
+    fTz.style.display = mode === 'signup' ? '' : 'none';
+    var sel = document.getElementById('aTz');
+    if (sel && !sel.options.length) {
+      var detected = '';
+      try { detected = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e) {}
+      var zones = (typeof TZ_OPTIONS !== 'undefined' ? TZ_OPTIONS.slice() : ['America/New_York']);
+      if (detected && zones.indexOf(detected) === -1) zones.unshift(detected);
+      sel.innerHTML = zones.map(function(t){ return '<option value="' + t + '"' + (t === detected ? ' selected' : '') + '>' + t.replace('_',' ') + '</option>'; }).join('');
+    }
+  }
   document.getElementById('authSubmit').textContent = mode === 'signup' ? 'Create my workspace' : 'Login';
   document.getElementById('authSwitch').innerHTML = mode === 'signup'
     ? 'Already have an account? <a href="#" onclick="switchAuth(\'login\');return false;">Login</a>'
@@ -2267,7 +2550,7 @@ async function submitAuth(){
              owner_name: document.getElementById('aOwner').value.trim(),
              email: document.getElementById('aEmail').value.trim(),
              password: document.getElementById('aPass').value,
-             timezone: (Intl.DateTimeFormat().resolvedOptions().timeZone || '') };
+             timezone: ((document.getElementById('aTz') || {}).value || Intl.DateTimeFormat().resolvedOptions().timeZone || '') };
     url = '/api/auth/signup';
   } else {
     body = { email: document.getElementById('aEmail').value.trim(),

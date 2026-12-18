@@ -506,17 +506,37 @@ def _parse_clock_time(text: str):
     confirmation reply echoes exactly what was parsed.
     """
     m = _re.search(r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", text, _re.I)
-    if not m:
-        return None
-    hour = int(m.group(1))
-    minute = int(m.group(2) or 0)
-    mer = (m.group(3) or "").lower()
+    if m:
+        hour = int(m.group(1))
+        minute = int(m.group(2) or 0)
+        mer = (m.group(3) or "").lower()
+        has_minutes = m.group(2) is not None
+    else:
+        # "by tomorrow 10 AM" / "tomorrow 2:30 pm" — explicit am/pm or
+        # H:MM without 'at' still names a clock time.
+        m = _re.search(r"\b(\d{1,2}):(\d{2})\s*(am|pm)?\b", text, _re.I)
+        if m:
+            hour = int(m.group(1))
+            minute = int(m.group(2))
+            mer = (m.group(3) or "").lower()
+            has_minutes = True
+        else:
+            m = _re.search(r"\b(\d{1,2})\s*(am|pm)\b", text, _re.I)
+            if not m:
+                return None
+            hour = int(m.group(1))
+            minute = 0
+            mer = m.group(2).lower()
+            has_minutes = False
     if mer == "am":
         hour = 0 if hour == 12 else hour
     elif mer == "pm":
         hour = 12 if hour == 12 else hour + 12
-    elif m.group(2) is None and 1 <= hour <= 12:
-        hour = 12 if hour == 12 else hour + 12  # bare 'at 5' -> 5 PM
+    elif not has_minutes and 1 <= hour <= 12:
+        if "morning" in text.lower():
+            hour = 0 if hour == 12 else hour  # 'tomorrow morning at 9' -> 9 AM
+        else:
+            hour = 12 if hour == 12 else hour + 12  # bare 'at 5' -> 5 PM
     if hour > 23 or minute > 59:
         return None
     return hour, minute
@@ -629,6 +649,161 @@ def _callback_topic(message: str) -> str | None:
     topic = _re.split(r"[,.;]|\bmy name is\b|\bi am\b|\bi'm\b",
                       m.group(1), flags=_re.I)[0].strip().rstrip(".")
     return topic[:60] or None
+
+
+# ---------------------------------------------------------------------------
+# Staff promise quick-capture — "I'll call Ahmed back at 3"
+#
+# A staff member types one plain sentence; the system captures the promise
+# (customer, owner, deadline) instead of making them fill a form. Parsing
+# is deterministic and conservative: anything it cannot pin down comes back
+# in `missing` so the UI asks for that piece — it never guesses a customer
+# or a deadline. The UI shows an editable preview before anything is saved.
+# ---------------------------------------------------------------------------
+
+_STAFF_CALLBACK_RE = _re.compile(
+    r"\b(call|ring|phone)\b[^.]{0,40}\bback\b|\bcall\s+back\b|"
+    r"\b(call|ring|phone)\s+(?:[A-Z][a-z]+\s+)?(?:at|by|tomorrow|today)\b|"
+    r"\bcallback\b", _re.I)
+_NAME_TOKEN = r"[A-Z][a-z]+(?:\s[A-Z][a-z]+)?"
+# Verbs match case-insensitively; the NAME stays case-sensitive so
+# "call back at 3" never reads "at" as a customer.
+_STAFF_NAME_PATTERNS = [
+    _re.compile(rf"\b(?i:call|ring|phone)\s+(?:(?i:back)\s+)?({_NAME_TOKEN})\b"),
+    _re.compile(rf"\b(?i:call)\s+({_NAME_TOKEN})\s+(?i:back)\b"),
+    _re.compile(rf"\b(?i:promis\w*)\s+({_NAME_TOKEN})\b"),
+    _re.compile(rf"\b(?i:tell|told)\s+({_NAME_TOKEN})\b"),
+    _re.compile(rf"\b(?i:for)\s+({_NAME_TOKEN})\b"),
+    _re.compile(rf"\b({_NAME_TOKEN})'s\b"),
+]
+_STAFF_NON_NAMES = {"I", "We", "The", "A", "An", "It", "He", "She", "They",
+                    "Today", "Tomorrow", "Monday", "Tuesday", "Wednesday",
+                    "Thursday", "Friday", "Saturday", "Sunday", "SUV",
+                    "Call", "Callback", "Price", "Promise"}
+
+
+def _staff_time_signal(text: str) -> bool:
+    """True when the sentence carries any deadline signal at all."""
+    t = text.lower()
+    return bool(_parse_clock_time(t) or _CALLBACK_TIME_HINT_RE.search(t)
+                or _re.search(r"\bby\s+(?:tomorrow|today|tonight|"
+                              r"monday|tuesday|wednesday|thursday|friday|"
+                              r"saturday|sunday|end of)\b", t)
+                or _re.search(r"\btonight\b", t))
+
+
+def _match_known_customer(text: str, customers: list[dict]):
+    """(name, phone) of the workspace customer named in the sentence.
+
+    Full-name match wins; a first-name match counts only when exactly one
+    known customer has that first name. Returns None when no known
+    customer is named."""
+    t = " " + _re.sub(r"[^a-z ]", " ", text.lower()) + " "
+    for c in customers:
+        name = (c.get("name") or "").strip()
+        if name and f" {name.lower()} " in t:
+            return name, c.get("phone") or ""
+    first_hits = []
+    for c in customers:
+        name = (c.get("name") or "").strip()
+        if not name:
+            continue
+        first = name.split()[0].lower()
+        if f" {first} " in t:
+            first_hits.append((name, c.get("phone") or ""))
+    if len(first_hits) == 1:
+        return first_hits[0]
+    return None
+
+
+def _extract_customer_name(text: str) -> str | None:
+    """Capitalized customer name after call/promised/tell/for, else None."""
+    for pat in _STAFF_NAME_PATTERNS:
+        m = pat.search(text)
+        if m:
+            name = m.group(1).strip()
+            if name.split()[0] not in _STAFF_NON_NAMES:
+                return name
+    return None
+
+
+def _staff_promise_text(text: str, customer_name: str | None,
+                        kind: str) -> str:
+    """Readable promise wording from the staff sentence."""
+    topic = _callback_topic(text)
+    if kind == "callback":
+        base = f"Call back {customer_name}" if customer_name else "Call the customer back"
+        return base + (f" about {topic}" if topic else "")
+    # "Promised Sara the SUV price by tomorrow 10 AM" -> "SUV price for Sara"
+    # (name group stays case-sensitive: "promised the spare key" must not
+    # read "spare" as a customer name)
+    m = _re.search(r"\b(?i:promis\w*)\s+(?:[A-Z][a-z]+(?:\s[A-Z][a-z]+)?\s+)?"
+                   r"(?:(?i:the|a|an)\s+)?(.+?)(?:\s+(?i:by)\s+|\s+(?i:at)\s+|"
+                   r"\s+(?i:tomorrow|today|tonight)\b|$)", text)
+    if m and m.group(1).strip():
+        thing = m.group(1).strip().rstrip(".")
+        thing = thing[0].upper() + thing[1:]
+        return f"{thing} for {customer_name}" if customer_name else thing
+    cleaned = _re.sub(r"^\s*(?i:i\s+)?(?i:promised|promise|told|said|will|'ll)\b\s*",
+                      "", text.strip()).rstrip(".")
+    # "Told Emily her bumper repair will be done by tomorrow 9 AM" ->
+    # drop the leading name and the trailing time phrase.
+    if customer_name:
+        first = customer_name.split()[0]
+        cleaned = _re.sub(rf"^{_re.escape(first)}\b\s*(?i:that\s+)?", "",
+                          cleaned)
+    cleaned = _re.sub(r"\s+(?i:by|at)\s+.*$", "", cleaned).strip()
+    return (cleaned[0].upper() + cleaned[1:])[:120] if cleaned else "Follow up with customer"
+
+
+def parse_staff_promise(text: str, tz, customers: list[dict],
+                        staff_names: list[str], default_staff: str) -> dict:
+    """Parse one staff sentence into a capturable promise.
+
+    Returns {kind, customer_name, customer_phone, customer_known, owner,
+    deadline (aware dt | None), deadline_label, rolled_from, promise_text,
+    topic, missing: [..]}. `missing` lists what the UI must ask for —
+    'customer' (no name found), 'deadline' (no time signal). A named but
+    unknown customer is NOT missing: the preview asks for their phone,
+    which staff may leave blank."""
+    text = (text or "").strip()
+    missing = []
+    known = _match_known_customer(text, customers)
+    if known:
+        customer_name, customer_phone, customer_known = known[0], known[1], True
+    else:
+        customer_name = _extract_customer_name(text)
+        customer_phone, customer_known = "", False
+        if not customer_name:
+            missing.append("customer")
+    owner = default_staff or ""
+    m = _re.match(r"\s*([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s+"
+                  r"(?:will|promised|is going to|'ll)\b", text)
+    if m and m.group(1) in staff_names:
+        owner = m.group(1)
+    kind = "callback" if _STAFF_CALLBACK_RE.search(text) else "promise"
+    deadline = None
+    deadline_label = None
+    rolled_from = None
+    if _staff_time_signal(text):
+        now = timeutil.now_in(tz)
+        deadline, label, rolled_from = _parse_callback_when(text, now)
+        deadline_label = label or _when_label(deadline, now)
+    else:
+        missing.append("deadline")
+    return {
+        "kind": kind,
+        "customer_name": customer_name or "",
+        "customer_phone": customer_phone,
+        "customer_known": customer_known,
+        "owner": owner,
+        "deadline": deadline,
+        "deadline_label": deadline_label,
+        "rolled_from": rolled_from,
+        "promise_text": _staff_promise_text(text, customer_name, kind),
+        "topic": _callback_topic(text),
+        "missing": missing,
+    }
 
 
 def handle_message(graph, phone: str, name: str, message: str,

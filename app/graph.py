@@ -552,13 +552,15 @@ def list_promises(graph):
     res = graph.query(
         """MATCH (p:Promise) RETURN p.id, p.customer_phone, p.customer_name,
            p.staff, p.promise, p.deadline_at, p.created_at, p.status,
-           p.source, p.callback_id
+           p.source, p.callback_id, p.done_at
            ORDER BY p.deadline_at""")
     out = []
     for r in res.result_set:
         p = {"id": r[0], "customer_phone": r[1], "customer_name": r[2], "staff": r[3],
              "promise": r[4], "deadline_at": r[5], "created_at": r[6], "status": r[7],
-             "source": r[8], "callback_id": r[9]}
+             "source": r[8], "callback_id": r[9], "done_at": r[10]}
+        p["done_on_time"] = bool(p["status"] == "done" and p["done_at"]
+                                 and p["done_at"] <= (p["deadline_at"] or 0))
         if p["status"] == "pending" and (p["deadline_at"] or 0) < now:
             p["overdue"] = True
             p["overdue_ms"] = now - p["deadline_at"]
@@ -1084,12 +1086,17 @@ def record_alert(graph, event, ref_id, customer_name, customer_phone, staff,
                            staff: $staff, reason: $reason, outcome: $outcome,
                            http_status: $http_status, message: $message,
                            recovery_draft: $recovery_draft,
+                           approval_status: $approval_status, approved_at: 0,
+                           approved_by: '', send_status: 'not_sent',
+                           sent_at: 0, send_channel: '', send_note: '',
+                           customer_email: '',
                            created_at: timestamp()})""",
         params={"id": al_id, "event": event, "ref_id": ref_id,
                 "customer_name": customer_name, "customer_phone": customer_phone,
                 "staff": staff, "reason": reason, "outcome": outcome,
                 "http_status": http_status, "message": message,
-                "recovery_draft": recovery_draft or ""},
+                "recovery_draft": recovery_draft or "",
+                "approval_status": "pending" if recovery_draft else ""},
     )
     return al_id
 
@@ -1101,14 +1108,54 @@ def list_alerts(graph, limit=50):
     res = graph.query(
         """MATCH (a:Alert) RETURN a.id, a.event, a.ref_id, a.customer_name,
            a.customer_phone, a.staff, a.reason, a.outcome, a.http_status,
-           a.message, a.created_at, a.recovery_draft
+           a.message, a.created_at, a.recovery_draft,
+           coalesce(a.approval_status, ''), coalesce(a.approved_at, 0),
+           coalesce(a.approved_by, ''), coalesce(a.send_status, 'not_sent'),
+           coalesce(a.sent_at, 0), coalesce(a.send_channel, ''),
+           coalesce(a.send_note, ''), coalesce(a.customer_email, '')
            ORDER BY a.created_at DESC LIMIT $limit""",
         params={"limit": int(limit)})
     return [{"id": r[0], "event": r[1], "ref_id": r[2], "customer_name": r[3],
              "customer_phone": r[4], "staff": r[5], "reason": r[6],
              "outcome": r[7], "http_status": r[8], "message": r[9],
-             "created_at": r[10], "recovery_draft": r[11] or ""}
+             "created_at": r[10], "recovery_draft": r[11] or "",
+             "approval_status": r[12] or ("pending" if r[11] else ""),
+             "approved_at": r[13] or 0, "approved_by": r[14] or "",
+             "send_status": r[15] or "not_sent", "sent_at": r[16] or 0,
+             "send_channel": r[17] or "", "send_note": r[18] or "",
+             "customer_email": r[19] or ""}
             for r in res.result_set]
+
+
+_ALERT_UPDATE_FIELDS = ("approval_status", "approved_at", "approved_by",
+                        "send_status", "sent_at", "send_channel",
+                        "send_note", "customer_email")
+
+
+def get_alert(graph, al_id):
+    """One alert by id (with approval/send state), or None."""
+    for a in list_alerts(graph, 500):
+        if a.get("id") == al_id:
+            return a
+    return None
+
+
+def update_alert(graph, al_id, fields):
+    """Set whitelisted approval/send fields on one alert. Returns the
+    updated alert, or None when the id is unknown."""
+    fields = {k: v for k, v in (fields or {}).items()
+              if k in _ALERT_UPDATE_FIELDS}
+    if not fields:
+        return get_alert(graph, al_id)
+    if _is_memory(graph):
+        return graph.update_alert(al_id, fields)
+    sets = ", ".join(f"a.{k} = ${k}" for k in fields)
+    res = graph.query(
+        f"MATCH (a:Alert {{id: $id}}) SET {sets} RETURN a.id",
+        params={"id": al_id, **fields})
+    if not res.result_set:
+        return None
+    return get_alert(graph, al_id)
 
 
 def _fmt_overdue(overdue_ms):
@@ -1214,6 +1261,139 @@ def send_promise_alert(graph, pr_id, tz=None):
     return {"ok": True, "sent": outcome == "webhook_sent",
             "http_status": http_status,
             "reason": note or None, "payload": payload}
+
+
+# ---------------------------------------------------------------------------
+# Staff quick-capture context + Pilot report
+# ---------------------------------------------------------------------------
+
+def list_customers(graph):
+    """[{name, phone}] for every customer in the workspace (staff
+    quick-capture matching + manager pickers)."""
+    if _is_memory(graph):
+        return graph.list_customers()
+    res = graph.query(
+        "MATCH (c:Customer) RETURN c.name, c.phone ORDER BY c.name")
+    return [{"name": r[0] or "", "phone": r[1] or ""} for r in res.result_set]
+
+
+def list_staff(graph):
+    """[{name, role}] for every team member in the workspace."""
+    if _is_memory(graph):
+        return graph.list_staff()
+    res = graph.query(
+        "MATCH (s:Staff) RETURN s.name, s.role ORDER BY s.name")
+    return [{"name": r[0] or "", "role": r[1] or ""} for r in res.result_set]
+
+
+def pilot_report(graph, tz=None):
+    """One-page pilot report computed ONLY from this workspace's records.
+
+    Every number comes from the actual callback/promise/alert rows — no
+    invented money figures. Compliance = kept-on-time / (kept + missed),
+    where a still-open overdue item counts as missed (it is, by
+    definition, not on time)."""
+    import time as _t
+    from app import timeutil
+    tz = tz or timeutil.tz_for(None)
+    now_ms = int(_t.time() * 1000)
+    cbs = list_callbacks(graph)
+    prs = list_promises(graph)
+    alerts = list_alerts(graph, 500)
+
+    def _split(rows, deadline_key):
+        done = [r for r in rows if r.get("status") == "done"]
+        on_time = [r for r in done if r.get("done_on_time")]
+        late = [r for r in done if not r.get("done_on_time")]
+        missed_open = [r for r in rows if r.get("overdue")]
+        open_ok = [r for r in rows if r.get("status") != "done"
+                   and not r.get("overdue")]
+        return done, on_time, late, missed_open, open_ok
+
+    cb_done, cb_on, cb_late, cb_missed, cb_open = _split(cbs, "promised_at")
+    pr_done, pr_on, pr_late, pr_missed, pr_open = _split(prs, "deadline_at")
+
+    captured = len(prs) + len(cbs)
+    kept_on_time = len(cb_on) + len(pr_on)
+    kept_late = len(cb_late) + len(pr_late)
+    missed_open = len(cb_missed) + len(pr_missed)
+    denom = kept_on_time + kept_late + missed_open
+    compliance = round(100 * kept_on_time / denom, 1) if denom else 100.0
+
+    escalations = [a for a in alerts
+                   if a.get("event") in ("promise_overdue", "callback_overdue")]
+    reminders = [a for a in alerts if a.get("event") == "promise_reminder"]
+    drafts = [a for a in alerts if a.get("recovery_draft")]
+    approved = [a for a in drafts if a.get("approval_status") == "approved"]
+    sent = [a for a in drafts if a.get("send_status") == "sent"]
+    would_send = [a for a in drafts
+                  if a.get("send_status") == "demo_would_send"]
+
+    by_source = {}
+    for p in prs:
+        src = p.get("source") or "staff"
+        by_source[src] = by_source.get(src, 0) + 1
+
+    created = [r.get("created_at") or 0 for r in prs + cbs]
+    created = [c for c in created if c]
+    period_start = min(created) if created else now_ms
+
+    # "What this saved you" — plain sentences from the real counts only.
+    saved = []
+    if captured:
+        saved.append(f"{captured} promise{'s' if captured != 1 else ''} and "
+                     f"callback{'s' if len(cbs) != 1 else ''} were captured "
+                     f"and watched against a deadline — none of them lived "
+                     f"only in someone's memory.")
+    if kept_on_time:
+        saved.append(f"{kept_on_time} were kept on time "
+                     f"({compliance}% of everything that came due).")
+    if escalations:
+        saved.append(f"{len(escalations)} missed deadline"
+                     f"{'s' if len(escalations) != 1 else ''} reached the "
+                     f"manager with a recovery draft ready, instead of "
+                     f"surfacing later as a complaint.")
+    if reminders:
+        saved.append(f"{len(reminders)} reminder"
+                     f"{'s' if len(reminders) != 1 else ''} went out before "
+                     f"a deadline slipped.")
+    if missed_open:
+        saved.append(f"{missed_open} item{'s' if missed_open != 1 else ''} "
+                     f"still need attention right now — they are listed in "
+                     f"the tracker, not lost.")
+
+    return {
+        "generated_at": now_ms,
+        "generated_at_local": timeutil.fmt_ms(now_ms, tz),
+        "period_start": period_start,
+        "period_start_local": timeutil.fmt_ms(period_start, tz),
+        "timezone": str(tz),
+        "promises_captured": len(prs),
+        "callbacks_captured": len(cbs),
+        "captured_total": captured,
+        "kept_on_time": kept_on_time,
+        "kept_late": kept_late,
+        "missed_open": missed_open,
+        "open_on_track": len(cb_open) + len(pr_open),
+        "compliance_pct": compliance,
+        "escalations_raised": len(escalations),
+        "reminders_logged": len(reminders),
+        "recovery_drafts": len(drafts),
+        "recoveries_approved": len(approved),
+        "recoveries_sent": len(sent),
+        "recoveries_demo_would_send": len(would_send),
+        "by_source": by_source,
+        "callbacks": {"total": len(cbs), "done": len(cb_done),
+                      "on_time": len(cb_on), "late": len(cb_late),
+                      "missed_open": len(cb_missed)},
+        "promises": {"total": len(prs), "done": len(pr_done),
+                     "on_time": len(pr_on), "late": len(pr_late),
+                     "missed_open": len(pr_missed)},
+        "saved_summary": saved,
+        "note": ("Every number on this report is counted from this "
+                 "workspace's own records. No revenue estimate is shown — "
+                 "the counts are the evidence."),
+    }
 
 
 def send_callback_alert(graph, cb_id, tz=None):

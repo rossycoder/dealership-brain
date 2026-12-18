@@ -297,6 +297,38 @@ def workspace_timezone(slug):
     """The workspace's IANA timezone name (demo defaults to America/New_York)."""
     from .timeutil import DEFAULT_TIMEZONE
     if not slug or slug == "demo":
-        return DEFAULT_TIMEZONE
+        return _demo_tz_override or DEFAULT_TIMEZONE
     ws = workspace_for_slug(slug)
     return (ws or {}).get("timezone") or DEFAULT_TIMEZONE
+
+
+# The public demo's timezone can be switched to show how the product
+# behaves in another zone; the override lives in memory only and a demo
+# reseed resets it to America/New_York. Real workspaces persist theirs.
+_demo_tz_override = None
+
+
+def set_workspace_timezone(slug, tz_name):
+    """Set a workspace's timezone. Returns (timezone_name, None) or
+    (None, error)."""
+    from .timeutil import valid_timezone
+    global _demo_tz_override
+    tz_name = (tz_name or "").strip()
+    if not tz_name or not valid_timezone(tz_name):
+        return None, "unknown timezone"
+    if not slug or slug == "demo":
+        _demo_tz_override = tz_name
+        return tz_name, None
+    ws = workspace_for_slug(slug)
+    if not ws:
+        return None, "workspace not found"
+    with _lock:
+        _workspaces[slug]["timezone"] = tz_name
+        _save()
+        _meta_put("Workspace", "slug", slug, _workspaces[slug])
+    return tz_name, None
+
+
+def reset_demo_timezone():
+    global _demo_tz_override
+    _demo_tz_override = None

@@ -212,6 +212,9 @@ class MemoryGraph:
         out = []
         for _, n in self._find("Promise"):
             p = dict(n["props"])
+            p["done_on_time"] = bool(p.get("status") == "done"
+                                     and p.get("done_at")
+                                     and p["done_at"] <= (p.get("deadline_at") or 0))
             if p.get("status") == "pending" and (p.get("deadline_at") or 0) < now:
                 p["overdue"] = True
                 p["overdue_ms"] = now - p["deadline_at"]
@@ -589,13 +592,51 @@ class MemoryGraph:
                                  "outcome": outcome, "http_status": http_status,
                                  "message": message,
                                  "recovery_draft": recovery_draft or "",
+                                 "approval_status": "pending" if recovery_draft else "",
+                                 "approved_at": 0, "approved_by": "",
+                                 "send_status": "not_sent", "sent_at": 0,
+                                 "send_channel": "", "send_note": "",
+                                 "customer_email": "",
                                  "created_at": int(time.time() * 1000)})
         return al_id
+
+    def update_alert(self, al_id, fields):
+        found = self._find("Alert", id=al_id)
+        if not found:
+            return None
+        _, n = found[0]
+        for k, v in (fields or {}).items():
+            n["props"][k] = v
+        return dict(n["props"])
+
+    def list_customers(self):
+        out = [{"name": n["props"].get("name") or "",
+                "phone": n["props"].get("phone") or ""}
+               for _, n in self._find("Customer")]
+        out.sort(key=lambda c: c["name"])
+        return out
+
+    def list_staff(self):
+        out = [{"name": n["props"].get("name") or "",
+                "role": n["props"].get("role") or ""}
+               for _, n in self._find("Staff")]
+        out.sort(key=lambda s: s["name"])
+        return out
 
     def list_alerts(self, limit=50):
         out = []
         for _, n in self._find("Alert"):
-            out.append(dict(n["props"]))
+            a = dict(n["props"])
+            a.setdefault("approval_status",
+                         "pending" if a.get("recovery_draft") else "")
+            a.setdefault("approved_at", 0)
+            a.setdefault("approved_by", "")
+            a.setdefault("send_status", "not_sent")
+            a.setdefault("sent_at", 0)
+            a.setdefault("send_channel", "")
+            a.setdefault("send_note", "")
+            a.setdefault("customer_email", "")
+            out.append(a)
         out.sort(key=lambda a: a.get("created_at") or 0, reverse=True)
         return out[:limit]
 
