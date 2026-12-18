@@ -339,7 +339,11 @@ def create_callback(body: CallbackIn):
 @app.get("/api/callbacks")
 def get_callbacks():
     graph = _need_graph()
-    return {"callbacks": G.list_callbacks(graph), "timezone": str(_ws_tz())}
+    rows = G.list_callbacks(graph)
+    # Stats ride in the same payload, computed from these exact rows, so
+    # the overdue count can never disagree with the list beside it.
+    return {"callbacks": rows, "stats": G.callback_stats_from(rows),
+            "timezone": str(_ws_tz())}
 
 
 @app.post("/api/callbacks/{cb_id}/done")
@@ -395,7 +399,11 @@ def create_promise(body: PromiseIn):
 @app.get("/api/promises")
 def get_promises():
     graph = _need_graph()
-    return {"promises": G.list_promises(graph), "timezone": str(_ws_tz())}
+    rows = G.list_promises(graph)
+    # Counts ride in the same payload, computed from these exact rows —
+    # badges, tracker and sweep summary all read this one source.
+    return {"promises": rows, "counts": G.promise_counts_from(rows),
+            "timezone": str(_ws_tz())}
 
 
 @app.post("/api/promises/{pr_id}/done")

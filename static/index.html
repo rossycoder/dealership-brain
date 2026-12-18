@@ -13,7 +13,7 @@
 <style>
 :root{
   --bg:#060b1a; --bg2:#0a1226;
-  --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.07);
+  --panel:rgba(9,16,34,.88); --panel2:rgba(13,22,44,.92);
   --line:rgba(255,255,255,.09);
   --txt:#eef2ff; --dim:#93a0c2; --faint:#5f6c92;
   --vio:#3b82f6; --cy:#22d3ee; --grad:linear-gradient(135deg,#2563eb,#06b6d4);
@@ -28,13 +28,13 @@ body{
   min-height:100vh; min-height:100dvh;
 }
 h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
-.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 40px;position:relative;z-index:1}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 120px;position:relative;z-index:1}
 /* ---------- animated car background scene ---------- */
 .bg-scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .bg-glow{position:absolute;inset:0;background:
   radial-gradient(900px 500px at 15% -5%, rgba(37,99,235,.22), transparent 60%),
   radial-gradient(800px 500px at 90% 0%, rgba(34,211,238,.12), transparent 60%)}
-.bg-skyline{position:absolute;left:0;bottom:56px;width:100%;height:130px;opacity:.3}
+.bg-skyline{position:absolute;left:0;bottom:56px;width:100%;height:130px;opacity:.12}
 .bg-road{position:absolute;left:0;right:0;bottom:0;height:58px;
   background:linear-gradient(180deg,#0a1430,#04060f);border-top:1px solid rgba(56,189,248,.28)}
 .bg-dashes{position:absolute;left:0;right:0;top:26px;height:6px;border-radius:3px;
@@ -47,7 +47,7 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .bg-dot{position:absolute;width:5px;height:5px;border-radius:50%;background:#7dd3fc;opacity:0;
   animation:floatup 9s ease-in infinite}
 @keyframes dashmove{to{background-position-x:-128px}}
-@keyframes drive{0%{transform:translateX(-45vw);opacity:0}5%{opacity:.5}88%{opacity:.5}
+@keyframes drive{0%{transform:translateX(-45vw);opacity:0}5%{opacity:.16}88%{opacity:.16}
   97%{opacity:0}100%{transform:translateX(106vw);opacity:0}}
 @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
 @keyframes wheelspin{to{transform:rotate(360deg)}}
@@ -418,7 +418,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
 }
 @media (prefers-reduced-motion: reduce){
   .bg-car,.car-bob,.wheel,.bg-dashes,.bg-dot{animation:none!important}
-  .bg-car{opacity:.85;transform:translateX(46vw)}
+  .bg-car{opacity:.25;transform:translateX(46vw)}
 }
 
 
@@ -478,7 +478,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 .pw-foot span{font-size:11px;font-weight:600;color:#bfdbfe;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);padding:5px 10px;border-radius:999px}
 .pw-note{margin-top:10px;font-size:11px;color:var(--faint)}
 /* sections */
-.mkt-sec{padding:30px 30px;border-radius:22px;margin-top:20px}
+.mkt-sec{padding:30px 30px;border-radius:22px;margin-top:20px;background:rgba(6,10,24,.72)}
+.demo-oneliner{font-size:15px;line-height:1.65;color:var(--txt);max-width:820px;margin:10px 0 8px}
+.demo-honest{font-size:13px;line-height:1.65;color:#fcd34d;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.25);border-radius:12px;padding:10px 14px;max-width:820px;margin:0 0 14px}
+.confirmbox{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.45);color:#a7f3d0;border-radius:12px;padding:11px 14px;font-size:13.5px;margin-bottom:10px;line-height:1.55}
+.newrow{outline:2px solid rgba(52,211,153,.8);outline-offset:1px;animation:newglow 2.2s ease both}
+@keyframes newglow{0%{box-shadow:0 0 0 0 rgba(52,211,153,.5)}100%{box-shadow:0 0 0 10px rgba(52,211,153,0)}}
+input[type="datetime-local"]{min-height:46px;cursor:pointer;width:100%}
+.pilot{margin-top:18px;border:1px solid rgba(52,211,153,.4);background:linear-gradient(140deg,rgba(5,150,105,.16),rgba(34,211,238,.05) 55%,rgba(255,255,255,.02));border-radius:18px;padding:20px 22px}
+.pilot h3{margin:0 0 8px;font-size:17px;font-family:'Space Grotesk'}
+.pilot p{margin:0 0 10px;color:var(--dim);font-size:13.5px;line-height:1.65}
+.pilot ul{margin:0 0 12px;padding-left:18px;color:var(--dim);font-size:13.5px;line-height:1.7}
+.pilot b{color:var(--txt)}
 .mkt-sec h2{letter-spacing:-.2px}
 .sec-head{max-width:780px;margin-bottom:20px}
 .sec-head .lede{margin-bottom:0}
@@ -734,6 +745,8 @@ table.cmp tr:last-child td{border-bottom:none}
       <p class="mkt-eyebrow">Live demo</p>
       <h2>Don&rsquo;t take our word for it. Run it.</h2>
       <p>This is the real product running on a fictional dealership, Velocity Motors. Chat as a customer on the left; watch the manager tools react on the right. Three guided runs get you to the point in under a minute:</p>
+      <p class="demo-oneliner"><b>What Dealership Brain does:</b> it answers your leads 24/7 and tracks every callback promise your team makes — reminding the owner and escalating to the manager before the promise slips.</p>
+      <p class="demo-honest"><b>Honest note:</b> promises made in this website chat are captured automatically. Promises made on the phone, on WhatsApp, or in the showroom enter the system through the staff promise form for now — automatic phone and WhatsApp capture is not live yet.</p>
     </div>
     <div class="guide-bar" aria-label="Guided demo runs">
       <span class="gl">See it in under a minute</span>
@@ -755,7 +768,7 @@ table.cmp tr:last-child td{border-bottom:none}
       <button id="roleCustomer" class="rolebtn" onclick="setRole('customer')">Customer view</button>
       <button id="roleManager" class="rolebtn on" onclick="setRole('manager')">Manager view</button>
     </div>
-    <div class="status" id="sysStatus"><span class="dot"></span><span>warming up the brain…</span></div>
+    <div class="status" id="sysStatus"><span class="dot"></span><span>connecting…</span></div>
   </div>
 
   <div class="saasbar">
@@ -798,12 +811,12 @@ table.cmp tr:last-child td{border-bottom:none}
         <button class="btn ghost" onclick="showTradeIn()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 16l1.5-5A2 2 0 017.4 9.5h9.2a2 2 0 011.9 1.5L20 16M4 16h16M4 16v3m16-3v3M7.5 19a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 0a1.5 1.5 0 100-3 1.5 1.5 0 000 3z"/></svg>Trade-in valuation</button>
         <button class="btn ghost" onclick="showTestDrive()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Book test drive</button>
         <button class="btn ghost" onclick="showFinance()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/></svg>Finance calculator</button>
-        <button class="btn ghost" onclick="showMemory()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a5 5 0 015 5c0 2-1 3.2-1 5l1 4H7l1-4c0-1.8-1-3-1-5a5 5 0 015-5zM10 21h4"/></svg>Brain remembers</button>
+        <button class="btn ghost" onclick="showMemory()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a5 5 0 015 5c0 2-1 3.2-1 5l1 4H7l1-4c0-1.8-1-3-1-5a5 5 0 015-5zM10 21h4"/></svg>Customer Notes</button>
       </div>
       <div class="card tools" id="managerTools">
         <div class="card-h" style="border:none;padding:0 0 4px"><h3><span class="sg">Manager</span> tools</h3></div>
         <button class="btn ghost" onclick="showChurn()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 15l4-6 4 3 5-8"/></svg>Churn-risk report</button>
-        <button class="btn ghost" onclick="showStats()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7M18 6a3 3 0 100-6"/></svg>What the brain remembers</button>
+        <button class="btn ghost" onclick="showStats()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7M18 6a3 3 0 100-6"/></svg>Customer Memory</button>
         <button class="btn ghost" onclick="showCallbacks()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>Callback SLA <span id="cbAlert" style="margin-left:auto"></span></button>
         <button class="btn ghost" onclick="showPromises()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Promise tracker <span id="prAlert" style="margin-left:auto"></span></button>
         <button class="btn ghost" onclick="showAlerts()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 004 0"/></svg>Alert log</button>
@@ -817,20 +830,20 @@ table.cmp tr:last-child td{border-bottom:none}
         <div class="tabwrap">
           <button class="tabnav prev" type="button" aria-label="Scroll tabs left" onclick="scrollTabs(-1)">‹</button>
           <div class="tabs" id="tabStrip">
-          <div class="tab on" onclick="tab('trace',this)" data-tab="trace" data-role="manager">Trace</div>
+          <div class="tab on" onclick="tab('trace',this)" data-tab="trace" data-role="manager">Activity</div>
           <div class="tab" onclick="tab('callbacks',this)" data-tab="callbacks" data-role="manager">Callbacks</div>
           <div class="tab" onclick="tab('promises',this)" data-tab="promises" data-role="manager">Promises</div>
           <div class="tab" onclick="tab('alerts',this)" data-tab="alerts" data-role="manager">Alerts</div>
           <div class="tab" onclick="tab('service',this)" data-tab="service" data-role="manager">Service</div>
           <div class="tab" onclick="tab('churn',this)" data-tab="churn" data-role="manager">Churn</div>
-          <div class="tab" onclick="tab('graph',this)" data-tab="graph" data-role="manager">Brain</div>
-          <div class="tab" onclick="tab('map',this)" data-tab="map" data-role="manager">Map</div>
+          <div class="tab" onclick="tab('graph',this)" data-tab="graph" data-role="manager">Customer Memory</div>
+          <div class="tab" onclick="tab('map',this)" data-tab="map" data-role="manager">Connections</div>
           <div class="tab" onclick="tab('match',this)" data-tab="match" data-role="manager">Match</div>
           <div class="tab" onclick="tab('team',this)" data-tab="team" data-role="manager">Team</div>
           <div class="tab" onclick="tab('trade',this)" data-tab="trade" data-role="customer">Trade</div>
           <div class="tab" onclick="tab('drive',this)" data-tab="drive" data-role="customer">Drive</div>
           <div class="tab" onclick="tab('finance',this)" data-tab="finance" data-role="customer">Finance</div>
-          <div class="tab" onclick="tab('memory',this)" data-tab="memory" data-role="customer">Memory</div>
+          <div class="tab" onclick="tab('memory',this)" data-tab="memory" data-role="customer">Customer Notes</div>
           </div>
           <button class="tabnav next" type="button" aria-label="Scroll tabs right" onclick="scrollTabs(1)">›</button>
         </div>
@@ -840,14 +853,14 @@ table.cmp tr:last-child td{border-bottom:none}
         <div class="pane scroll" id="pane-alerts"><div id="alBody" style="color:var(--dim);font-size:13px">Loading alert log…</div></div>
         <div class="pane scroll" id="pane-service"><div id="svcBody" style="color:var(--dim);font-size:13px">Loading tickets…</div></div>
         <div class="pane scroll" id="pane-churn"><div id="churnBody" style="color:var(--dim);font-size:13px">Loading churn-risk report…</div></div>
-        <div class="pane scroll" id="pane-graph"><div id="graphBody" style="color:var(--dim);font-size:13px">Loading what the brain remembers…</div></div>
-        <div class="pane scroll" id="pane-map"><div id="mapBody" style="color:var(--dim);font-size:13px">Loading customer connections…</div></div>
+        <div class="pane scroll" id="pane-graph"><div id="graphBody" style="color:var(--dim);font-size:13px">Loading customer memory…</div></div>
+        <div class="pane scroll" id="pane-map"><div id="mapBody" style="color:var(--dim);font-size:13px">Loading connections…</div></div>
         <div class="pane scroll" id="pane-match"><div id="matchBody" style="color:var(--dim);font-size:13px">Loading smart match…</div></div>
         <div class="pane scroll" id="pane-team"><div id="teamBody" style="color:var(--dim);font-size:13px">Loading staff leaderboard…</div></div>
         <div class="pane scroll" id="pane-trade"><div id="tradeBody" style="color:var(--dim);font-size:13px">Loading trade-in valuation…</div></div>
         <div class="pane scroll" id="pane-drive"><div id="driveBody" style="color:var(--dim);font-size:13px">Loading test-drive booking…</div></div>
         <div class="pane scroll" id="pane-finance"><div id="financeBody" style="color:var(--dim);font-size:13px">Loading finance calculator…</div></div>
-        <div class="pane scroll" id="pane-memory"><div id="memBody" style="color:var(--dim);font-size:13px">Loading customer memory…</div></div>
+        <div class="pane scroll" id="pane-memory"><div id="memBody" style="color:var(--dim);font-size:13px">Loading customer notes…</div></div>
       </div>
     </div>
   </div>
@@ -960,6 +973,18 @@ table.cmp tr:last-child td{border-bottom:none}
         <button class="btn" type="button" onclick="openAuth('signup')">Start with trial</button></div>
     </div>
     <p class="mkt-note"><b>One-time setup: $1,500 USD</b> — done-for-you onboarding: we set up your inventory and your team. Activation is manual for now: start the trial and we arrange payment with you personally — <b>no card needed to start</b>. For comparison, full AI follow-up at the established platforms typically runs well above <b>$1,000/month</b> — and you still have to book a call to hear the price.<br><b>No contracts:</b> billing is month-to-month — cancel by email any time, keep access until the end of the month you’ve paid for, and nothing is charged after that. If your trial ends and you don’t pick a plan, you pay nothing. Details in the <a href="#mktFaq">FAQ</a> and <a href="#mktTerms">Terms &amp; Privacy</a> below.</p>
+    <div class="pilot">
+      <h3>First-dealer pilot — 60 days, $0</h3>
+      <p>Dealership Brain has no dealership customers yet, so our first few dealerships join a <b>pilot</b> instead of a normal sale. Here is exactly what that means:</p>
+      <ul>
+        <li><b>60 days free</b> — you pay <b>$0</b> during the pilot. No card, no setup fee during the pilot.</li>
+        <li><b>Setup done for you</b> — we set up your inventory and your team with you.</li>
+        <li><b>What we ask in return:</b> your honest feedback — what works, what doesn&rsquo;t, what your team actually uses.</li>
+        <li><b>After the pilot:</b> standard pricing above applies (Care $600/month or Growth $1,200/month, plus the one-time $1,500 setup). If you don&rsquo;t continue, you pay nothing.</li>
+      </ul>
+      <p>There are a few pilot spots while we onboard our first dealerships. Email us and we&rsquo;ll walk you through it — everything by email, no sales call.</p>
+      <a class="btn" href="mailto:rozeena.careers031@gmail.com?subject=Pilot"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email &ldquo;Pilot&rdquo;</a>
+    </div>
   </section>
 
   <section class="mkt-sec reveal" id="mktFaq">
@@ -974,6 +999,8 @@ table.cmp tr:last-child td{border-bottom:none}
       <details><summary>How is my customer data kept private and secure?</summary><p>Every dealership gets its own private workspace. Your data is never shared with other dealerships and never sold. Passwords are stored hashed, never in plain text. Login is by email and password (at least 8 characters).</p></details>
       <details><summary>What is the real contact email — and who supports me?</summary><p>Our email is <b>rozeena.careers031@gmail.com</b>. Support is founder-led: Rozeena, who built Dealership Brain, handles onboarding and support personally. Care includes email support; Growth includes priority email support.</p></details>
       <details><summary>Does any real dealership use this yet? Can I get a reference?</summary><p>Not yet — Dealership Brain is new, and the first dealerships are being onboarded now. Our public demo (“Velocity Motors”) uses fictional data and says so openly. We can’t offer a customer reference today, but we’re happy to walk you through the product and answer anything by email.</p></details>
+      <details><summary>Will this work alongside our CRM/DMS, or replace it?</summary><p>Alongside it — Dealership Brain does not replace your CRM or DMS. Today it runs in its own private workspace: promises from the website chat are captured automatically, and promises made on the phone, on WhatsApp, or in the showroom are logged through the staff promise form. A direct CRM/DMS integration is not available yet, and we won’t claim one until it exists.</p></details>
+      <details><summary>How do phone, WhatsApp and showroom promises get into the system?</summary><p>Through the staff promise form: a team member logs who was promised what, and by when — it takes seconds, and from that moment the deadline is watched and escalated like any other promise. Promises made in the website chat are captured automatically. Automatic capture from phone calls and WhatsApp is not live yet.</p></details>
     </div>
   </section>
 
@@ -1334,14 +1361,14 @@ async function showChurn(){
   }catch(e){b.textContent='Failed: '+e.message;toast('Churn report failed: '+e.message);}
 }
 async function showStats(){
-  goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> checking the memory…';
+  goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading customer memory…';
   try{
     const j=await (await fetch('/api/graph/stats')).json();
-    setTrace('What the brain remembers',[['Source','Live counts from the brain’s memory']]);
+    setTrace('Customer Memory',[['Source','Live counts from customer memory']]);
     const rows=Object.entries(j.counts||{}).sort((a,b2)=>b2[1]-a[1]);
     b.innerHTML=rows.length?rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`).join('')
       :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>';
-  }catch(e){b.textContent='Failed: '+e.message;toast('Memory check failed: '+e.message);}
+  }catch(e){b.textContent='Failed: '+e.message;toast('Customer Memory check failed: '+e.message);}
 }
 async function reseed(){
   if(!confirm('Reset ALL demo data? This wipes the shared demo data (callbacks, promises, tickets too).'))return;
@@ -1365,12 +1392,24 @@ async function showCallbacks(){
   goTab('callbacks');const b=$('cbBody');
   b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading callbacks…';
   try{
-    const [cb,stats]=await Promise.all([
-      (await fetch('/api/callbacks')).json(),
-      (await fetch('/api/callbacks/stats')).json()]);
+    /* One fetch: stats ride in the same payload as the rows, computed
+       from those exact rows — the overdue count can never drift from
+       the list beside it (review bug: counts changing 2/1/3). */
+    const cb=await (await fetch('/api/callbacks')).json();
     if(cb.timezone)WS_TZ=cb.timezone;
     const rows=(cb.callbacks||[]);
-    b.innerHTML=
+    const stats=cb.stats||{compliance_pct:100,overdue_now:rows.filter(c=>c.overdue&&c.status!=='done').length};
+    const form=`<div class="formgrid" style="margin-bottom:12px">
+        <label>Log a callback promise (demo)</label>
+        <input id="cbName" placeholder="Customer name">
+        <input id="cbPhone" placeholder="Customer phone e.g. +1 614-555-0100">
+        <input id="cbTopic" placeholder="Topic e.g. Test drive follow-up">
+        <label style="margin-top:2px">Callback due — date &amp; time (${zoneAbbr()||WS_TZ})</label>
+        <input id="cbWhen" type="datetime-local" value="${localInputValue(Date.now()+2*3600*1000)}" onclick="this.showPicker&&this.showPicker()">
+        <button class="btn ghost" onclick="addCallback()">+ Log callback</button>
+        <button class="btn ghost" onclick="simulateMissedCallback()" title="Demo: create an already-overdue callback and watch the escalation">⚡ Simulate missed callback</button>
+      </div><div id="cbConfirm"></div>`;
+    b.innerHTML=form+
       `<div class="statgrid">
         <div class="stat"><b>${stats.compliance_pct}%</b><span>on-time compliance</span></div>
         <div class="stat"><b style="color:${stats.overdue_now?'var(--bad)':'var(--ok)'}">${stats.overdue_now}</b><span>overdue now</span></div>
@@ -1380,7 +1419,7 @@ async function showCallbacks(){
           ?`<span class="badge done">done${c.done_on_time?' ✓':' (late)'}</span>`
           :c.overdue?`<span class="badge overdue">overdue ${fmtDur(c.overdue_ms)}</span>`
           :`<span class="badge due">due in ${fmtDur(c.due_in_ms)}</span>`;
-        return `<div class="cbrow${c.overdue&&c.status!=='done'?' overdue':''}">
+        return `<div class="cbrow${c.overdue&&c.status!=='done'?' overdue':''}${window._newCbId===c.id?' newrow':''}" data-cb-id="${esc(c.id)}">
           <div class="rowhead"><b>${esc(c.topic||'(no topic)')}</b>${badge}</div>
           <div class="sub">👤 ${esc(c.customer_name)} · ${esc(c.customer_phone)}<br>🧑‍💼 ${esc(c.staff)} · promised ${fmtWhen(c.promised_at)}</div>
           <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
@@ -1389,23 +1428,24 @@ async function showCallbacks(){
           </div>
           <div id="alert-cb-${esc(c.id)}"></div>
         </div>`;
-      }).join(''):'<div style="color:var(--dim)">No callbacks yet.</div>')+
-      `<div class="formgrid" style="margin-top:12px">
-        <label>Log a callback promise (demo)</label>
-        <input id="cbName" placeholder="Customer name">
-        <input id="cbPhone" placeholder="Customer phone e.g. +1 614-555-0100">
-        <input id="cbTopic" placeholder="Topic e.g. Test drive follow-up">
-        <input id="cbHours" type="number" step="0.5" value="2" placeholder="Promised in (hours)">
-        <button class="btn ghost" onclick="addCallback()">+ Log callback</button>
-        <button class="btn ghost" onclick="simulateMissedCallback()" title="Demo: create an already-overdue callback and watch the escalation">⚡ Simulate missed callback</button>
-      </div>`;
+      }).join(''):'<div style="color:var(--dim)">No callbacks yet.</div>');
+    if(window._newCbId){
+      const el=b.querySelector(`[data-cb-id="${CSS.escape(window._newCbId)}"]`);
+      if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }
   }catch(e){b.textContent='Failed: '+e.message;}
 }
 async function addCallback(){
   const body={customer_name:$('cbName').value.trim(),customer_phone:$('cbPhone').value.trim()||'+16145550100',
-    topic:$('cbTopic').value.trim()||'Follow-up call',promised_in_hours:parseFloat($('cbHours').value)||2};
-  await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  showCallbacks();refreshBadges();
+    topic:$('cbTopic').value.trim()||'Follow-up call',promised_local:$('cbWhen').value||''};
+  const j=await (await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  window._newCbId=j.id||null;
+  await showCallbacks();refreshBadges();
+  const slot=$('cbConfirm');
+  if(slot&&j.ok){
+    slot.innerHTML=`<div class="confirmbox">✅ <b>Callback logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.promised_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
+    toast('Callback logged — due '+(j.promised_at_local||''));
+  }
 }
 async function simulateMissedCallback(){
   const created=await (await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -1489,11 +1529,14 @@ async function showAlerts(){
 }
 async function refreshBadges(){
   try{
+    /* Badges read the same embedded counts the panes render — one
+       source per list, so no surface can show a different number. */
     const [cb,pr]=await Promise.all([
-      (await fetch('/api/callbacks/stats')).json(),
+      (await fetch('/api/callbacks')).json(),
       (await fetch('/api/promises')).json()]);
-    $('cbAlert').innerHTML=cb.overdue_now?`<span class="badge overdue">${cb.overdue_now} overdue</span>`:'';
-    const od=(pr.promises||[]).filter(p=>p.overdue&&p.status!=='done').length;
+    const cbOd=(cb.stats&&cb.stats.overdue_now)||0;
+    $('cbAlert').innerHTML=cbOd?`<span class="badge overdue">${cbOd} overdue</span>`:'';
+    const od=(pr.counts&&pr.counts.overdue)||0;
     $('prAlert').innerHTML=od?`<span class="badge overdue">${od} overdue</span>`:'';
   }catch(e){}
 }
@@ -1510,11 +1553,20 @@ async function showPromises(){
       <span>🤖 <b>Promise Watch</b> — agent sweep: reminders for due-soon promises, escalation for overdue ones, every step written to the Alert Log.</span>
       <button class="btn ghost" style="margin-left:auto" onclick="runPromiseWatch()">▶ Run sweep</button>
     </div><div id="watchOut"></div>`;
-    b.innerHTML=watchBar+(rows.length?rows.map(p=>{
+    const form=`<div class="formgrid" style="margin-bottom:12px">
+      <label>Log a staff promise (demo)</label>
+      <input id="prName" placeholder="Customer name">
+      <input id="prPhone" placeholder="Customer phone e.g. +1 614-555-0100">
+      <input id="prText" placeholder="Promise e.g. Spare key shipped tomorrow">
+      <label style="margin-top:2px">Deadline — date &amp; time (${zoneAbbr()||WS_TZ})</label>
+      <input id="prWhen" type="datetime-local" value="${localInputValue(Date.now()+24*3600*1000).slice(0,11)}10:00" onclick="this.showPicker&&this.showPicker()">
+      <button class="btn ghost" onclick="addPromise()">+ Log promise</button>
+    </div><div id="prConfirm"></div>`;
+    b.innerHTML=form+watchBar+(rows.length?rows.map(p=>{
       const badge=p.status==='done'?`<span class="badge done">kept ✓</span>`
         :p.overdue?`<span class="badge overdue">broken · ${fmtDur(p.overdue_ms)} late</span>`
         :`<span class="badge due">due in ${fmtDur(p.due_in_ms)}</span>`;
-      return `<div class="prrow${p.overdue&&p.status!=='done'?' overdue':''}" style="${p.overdue&&p.status!=='done'?'border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.05)':''}">
+      return `<div class="prrow${p.overdue&&p.status!=='done'?' overdue':''}${window._newPrId===p.id?' newrow':''}" data-pr-id="${esc(p.id)}" style="${p.overdue&&p.status!=='done'?'border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.05)':''}">
         <div class="rowhead"><b>“${esc(p.promise)}”</b>${badge}</div>
         <div class="sub">👤 ${esc(p.customer_name)} · 🧑‍💼 promised by ${esc(p.staff)}<br>deadline ${fmtWhen(p.deadline_at)}${p.source==='chat'?` · 💬 captured from chat${p.callback_id?' ('+esc(p.callback_id)+')':''}`:''}</div>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
@@ -1523,16 +1575,11 @@ async function showPromises(){
         </div>
         <div id="alert-${esc(p.id)}"></div>
       </div>`;
-    }).join(''):'<div style="color:var(--dim)">No promises logged yet.</div>')+
-    `<div class="formgrid" style="margin-top:12px">
-      <label>Log a staff promise (demo)</label>
-      <input id="prName" placeholder="Customer name">
-      <input id="prPhone" placeholder="Customer phone e.g. +1 614-555-0100">
-      <input id="prText" placeholder="Promise e.g. Spare key shipped tomorrow">
-      <label style="margin-top:2px">Deadline — date &amp; time (${zoneAbbr()||WS_TZ})</label>
-      <input id="prWhen" type="datetime-local" value="${localInputValue(Date.now()+24*3600*1000).slice(0,11)}10:00">
-      <button class="btn ghost" onclick="addPromise()">+ Log promise</button>
-    </div>`;
+    }).join(''):'<div style="color:var(--dim)">No promises logged yet.</div>');
+    if(window._newPrId){
+      const el=b.querySelector(`[data-pr-id="${CSS.escape(window._newPrId)}"]`);
+      if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }
   }catch(e){b.textContent='Failed: '+e.message;}
 }
 async function runPromiseWatch(){
@@ -1560,8 +1607,14 @@ async function addPromise(){
   const body={customer_name:$('prName').value.trim(),customer_phone:$('prPhone').value.trim()||'+16145550100',
     promise:$('prText').value.trim()||'Follow up with customer',
     deadline_local:$('prWhen').value||''};
-  await fetch('/api/promises',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  showPromises();refreshBadges();
+  const j=await (await fetch('/api/promises',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  window._newPrId=j.id||null;
+  await showPromises();refreshBadges();
+  const slot=$('prConfirm');
+  if(slot&&j.ok){
+    slot.innerHTML=`<div class="confirmbox">✅ <b>Promise logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
+    toast('Promise logged — due '+(j.deadline_at_local||''));
+  }
 }
 async function completePromise(id){
   await fetch('/api/promises/'+encodeURIComponent(id)+'/done',{method:'POST'});
@@ -1649,9 +1702,9 @@ async function showNeighborhood(phone){
   goTab('map');const b=$('mapBody');
   const ph=(phone||$('nbPhone')&&$('nbPhone').value||'+16145550111').trim();
   b.innerHTML=`<div class="formgrid">
-      <label>Customer connections — live map</label>
+      <label>Connections — how customers, vehicles and promises link together</label>
       <input id="nbPhone" placeholder="Customer phone" value="${esc(ph)}">
-      <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw the map</button>
+      <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw connections</button>
     </div><div style="margin-top:10px;color:var(--dim);font-size:12.5px">Loading neighborhood…</div>`;
   try{
     const j=await (await fetch('/api/graph/neighborhood?phone='+encodeURIComponent(ph))).json();
@@ -1663,7 +1716,7 @@ async function showNeighborhood(phone){
       b.innerHTML=`<div class="formgrid">
           <label>Customer connections — <b>${esc(j.customer.name||ph)}</b> · ${j.nodes.length} items · ${j.edges.length} links</label>
           <input id="nbPhone" placeholder="Customer phone" value="${esc(ph)}">
-          <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw the map</button>
+          <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw connections</button>
         </div>`+
         (j.nodes||[]).map(n=>`<div class="kv"><span>${esc(VIS_LABEL[n.group]||n.group)}</span><b style="text-align:right;max-width:65%">${esc(n.label||n.id)}</b></div>`).join('')+
         `<div class="memsec">Links</div>`+
@@ -1679,7 +1732,7 @@ async function showNeighborhood(phone){
     b.innerHTML=`<div class="formgrid">
         <label>Customer connections — <b>${esc(j.customer.name||ph)}</b> · ${j.nodes.length} items · ${j.edges.length} links</label>
         <input id="nbPhone" placeholder="Customer phone" value="${esc(ph)}">
-        <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw the map</button>
+        <button class="btn ghost" onclick="showNeighborhood()">🕸️ Draw connections</button>
       </div>
       <div class="vis-legend">${Object.keys(VIS_LABEL).map(g=>
         `<span><span class="vis-dot" style="background:${VIS_COLORS[g].background}"></span>${VIS_LABEL[g]}</span>`).join('')}</div>
@@ -1916,9 +1969,9 @@ async function showMemory(phone){
   goTab('memory');const b=$('memBody');
   const ph=(phone||($('memPhone')&&$('memPhone').value)||$('phone').value||'+16145550111').trim();
   b.innerHTML=`<div class="formgrid">
-      <label>🧠 Brain remembers — everything we know about a customer</label>
+      <label>🧠 Customer Notes — everything we know about a customer</label>
       <input id="memPhone" placeholder="Customer phone" value="${esc(ph)}">
-      <button class="btn ghost" onclick="showMemory()">🧠 Recall memory</button>
+      <button class="btn ghost" onclick="showMemory()">🧠 Show customer notes</button>
     </div><div id="memCard" style="margin-top:4px;color:var(--dim);font-size:13px">Recalling…</div>`;
   try{
     const r=await fetch('/api/memory/'+encodeURIComponent(ph));
@@ -1978,7 +2031,7 @@ function chipSend(el){$('msg').value=el.textContent;send();}
 
 // boot
 (async()=>{
-  $('sysStatus').innerHTML='<span class="dot"></span><span>warming up the brain…</span>';
+  $('sysStatus').innerHTML='<span class="dot"></span><span>connecting…</span>';
   try{
     const s=await (await fetch('/api/status')).json();
     if(s.timezone)WS_TZ=s.timezone;

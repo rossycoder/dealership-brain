@@ -879,7 +879,9 @@ def promise_watch(graph, dry_run: bool = False, tz=None) -> dict:
 
     return {
         "dry_run": dry_run,
-        "counts": {k: len(v) for k, v in plan.items()},
+        # Counts from the shared helper over this same list snapshot, so
+        # the sweep summary always matches badges/tracker (one source).
+        "counts": G.promise_counts_from(promises),
         "overdue": [
             {"id": p["id"], "customer_name": p.get("customer_name"),
              "customer_phone": p.get("customer_phone"), "staff": p.get("staff"),

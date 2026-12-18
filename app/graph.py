@@ -462,10 +462,11 @@ def complete_callback(graph, cb_id):
     return {"id": res.result_set[0][0], "done_on_time": res.result_set[0][1]}
 
 
-def callback_stats(graph):
-    import time as _t
-    now = int(_t.time() * 1000)
-    cbs = list_callbacks(graph)
+def callback_stats_from(cbs):
+    """Stats computed from ONE already-fetched callback list, so the count
+    a surface shows always matches the rows in that same payload (the
+    review found overdue counts drifting 2/1/3 between views that each
+    re-fetched at a different instant)."""
     total = len(cbs)
     done = [c for c in cbs if c["status"] == "done"]
     on_time = [c for c in done if c.get("done_on_time")]
@@ -476,6 +477,30 @@ def callback_stats(graph):
     return {"total": total, "done": len(done), "on_time": len(on_time),
             "compliance_pct": round(100 * len(on_time) / denom, 1) if denom else 100.0,
             "overdue_now": len(overdue_now)}
+
+
+def callback_stats(graph):
+    return callback_stats_from(list_callbacks(graph))
+
+
+PROMISE_DUE_SOON_MS = 24 * 3600 * 1000  # matches agents.DUE_SOON_MS
+
+
+def promise_counts_from(promises):
+    """Overdue/due-soon/ok/done counts from ONE already-fetched promise
+    list — the single source every surface (badges, tracker, sweep
+    summary) reads, so the overdue number can never disagree."""
+    counts = {"overdue": 0, "due_soon": 0, "ok": 0, "done": 0}
+    for p in promises:
+        if p.get("status") == "done":
+            counts["done"] += 1
+        elif p.get("overdue"):
+            counts["overdue"] += 1
+        elif (p.get("due_in_ms") or 0) <= PROMISE_DUE_SOON_MS:
+            counts["due_soon"] += 1
+        else:
+            counts["ok"] += 1
+    return counts
 
 
 def add_promise(graph, customer_phone, customer_name, staff, promise, deadline_at,
