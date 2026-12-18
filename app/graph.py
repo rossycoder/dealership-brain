@@ -32,6 +32,28 @@ def _convo_topic(intent):
             "policy": "Policy question"}.get(intent, "General chat")
 
 
+def _segment_label(segment):
+    return {"new": "New customer", "mid": "Mid-range budget",
+            "premium": "Premium budget", "budget": "Budget-focused"}.get(
+                str(segment or "").lower(), "Customer")
+
+
+def _plain_words(value):
+    return str(value or "").replace("_", " ").strip().capitalize()
+
+
+def _priority_label(priority):
+    return {"high": "Urgent", "normal": "Normal", "low": "Low"}.get(
+        str(priority or "").lower(), _plain_words(priority) or "Normal")
+
+
+def _stage_label(stage):
+    return {"received": "Received", "diagnosing": "Diagnosing",
+            "parts_ordered": "Parts ordered", "in_progress": "In progress",
+            "quality_check": "Quality check", "ready": "Ready"}.get(
+                str(stage or "").lower(), _plain_words(stage) or "Received")
+
+
 def get_last_error():
     return _last_error
 
@@ -621,7 +643,7 @@ def neighborhood(graph, phone):
     c_key = f"c:{phone}"
     add_node(c_key, "customer", cust["name"] or phone,
              f"Customer: {cust['name']}<br>Phone: {phone}<br>"
-             f"Budget: ${(cust.get('budget') or 0):,}<br>Segment: {cust.get('segment')}")
+             f"Budget: ${(cust.get('budget') or 0):,}<br>Customer type: {_segment_label(cust.get('segment'))}")
     res = graph.query(
         """MATCH (c:Customer {phone: $phone})-[r]->(n)
            RETURN labels(n)[0], n, type(r)""",
@@ -650,11 +672,11 @@ def neighborhood(graph, phone):
         elif label == "Ticket":
             key = f"t:{props.get('id')}"
             add_node(key, "ticket", f"🎫 {props.get('id')}",
-                     f"Ticket {props.get('id')}: {props.get('issue')}<br>Status: {props.get('status')}")
+                     f"Service ticket {props.get('id')}: {props.get('issue')}<br>Status: {_plain_words(props.get('status'))}")
         elif label == "Conversation":
             key = f"cv:{props.get('timestamp')}"
             add_node(key, "conversation", f"💬 {str(props.get('summary') or '')[:28]}",
-                     f"Conversation: {props.get('summary')}<br>Topic: {_convo_topic(props.get('intent'))}")
+                     f"Chat: {props.get('summary')}<br>Topic: {_convo_topic(props.get('intent'))}")
         if key:
             add_edge(c_key, key, rtype)
     # callbacks + promises linked by phone
@@ -668,7 +690,7 @@ def neighborhood(graph, phone):
             key = f"{keypre}:{r[0]}"
             txt = r[1] or r[2] or ""
             add_node(key, group, f"{icon} {str(txt)[:24]}",
-                     f"{lbl}: {txt}<br>Staff: {r[3]} · Status: {r[4]}")
+                     f"{lbl}: {txt}<br>Staff: {r[3]} · Status: {_plain_words(r[4])}")
             add_edge(c_key, key, "OWES" if lbl == "Callback" else "PROMISED")
     return {"nodes": nodes, "edges": edges,
             "customer": {"name": cust["name"], "phone": phone}}
@@ -742,10 +764,12 @@ def smart_match(graph, stock_no):
                 continue
             if (item.get("body") or "").lower() == v_body and v_body:
                 i_score = max(i_score, 25 if item["rel"] == "INTERESTED_IN" else 20)
-                i_reasons.append(f"{item['rel'].lower()} a {v_body} before")
+                rel_word = "interested in" if item["rel"] == "INTERESTED_IN" else "viewed"
+                i_reasons.append(f"{rel_word} a {v_body} before")
             if (item.get("make") or "").lower() == v_make and v_make:
                 i_score = max(i_score, 15 if item["rel"] == "INTERESTED_IN" else 12)
-                i_reasons.append(f"{item['rel'].lower()} {veh.get('make')} before")
+                rel_word = "interested in" if item["rel"] == "INTERESTED_IN" else "viewed"
+                i_reasons.append(f"{rel_word} {veh.get('make')} before")
         e_score = 20 if convs else 0
         total = b_score + i_score + e_score
         if total <= 0:
@@ -1031,7 +1055,7 @@ def customer_memory(graph, phone):
         "pending_promises": promises,
         "pending_callbacks": callbacks,
         "inferred_preferences": inferred,
-        "memory_note": "Every chat turn is written back to the graph as a Conversation node.",
+        "memory_note": "Every chat is saved to this customer's notes, so the next visit starts with context.",
     }
 
 

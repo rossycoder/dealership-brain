@@ -18,6 +18,28 @@ def _convo_topic(intent):
             "policy": "Policy question"}.get(intent, "General chat")
 
 
+def _segment_label(segment):
+    return {"new": "New customer", "mid": "Mid-range budget",
+            "premium": "Premium budget", "budget": "Budget-focused"}.get(
+                str(segment or "").lower(), "Customer")
+
+
+def _plain_words(value):
+    return str(value or "").replace("_", " ").strip().capitalize()
+
+
+def _priority_label(priority):
+    return {"high": "Urgent", "normal": "Normal", "low": "Low"}.get(
+        str(priority or "").lower(), _plain_words(priority) or "Normal")
+
+
+def _stage_label(stage):
+    return {"received": "Received", "diagnosing": "Diagnosing",
+            "parts_ordered": "Parts ordered", "in_progress": "In progress",
+            "quality_check": "Quality check", "ready": "Ready"}.get(
+                str(stage or "").lower(), _plain_words(stage) or "Received")
+
+
 def _veh_dict(n):
     """Flatten a Vehicle node to the public vehicle dict shape."""
     p = n["props"]
@@ -337,7 +359,7 @@ class MemoryGraph:
         c_key = f"c:{phone}"
         add_node(c_key, "customer", cp.get("name") or phone,
                  f"Customer: {cp.get('name')}<br>Phone: {phone}<br>"
-                 f"Budget: ${(cp.get('budget') or 0):,}<br>Segment: {cp.get('segment')}")
+                 f"Budget: ${(cp.get('budget') or 0):,}<br>Customer type: {_segment_label(cp.get('segment'))}")
         # Only include nodes directly related to this customer
         related_nids = set()
         for r in self._rels:
@@ -359,25 +381,25 @@ class MemoryGraph:
                          f"{p.get('year')} {p.get('make')} {p.get('model')}<br>"
                          f"${(p.get('price') or 0):,} · {(p.get('mileage') or 0):,} miles · "
                          f"{p.get('title_status') or ''} title · {p.get('colour')} · {p.get('body_type')}<br>"
-                         f"Status: {p.get('status')}")
+                         f"Status: {_plain_words(p.get('status'))}")
             elif "Ticket" in labels:
                 key = f"t:{p.get('id')}"
                 add_node(key, "ticket", f"🎫 {p.get('id')}",
-                         f"Ticket {p.get('id')}: {p.get('issue')}<br>"
-                         f"Status: {p.get('status')} · Priority: {p.get('priority')} · Stage: {p.get('stage')}")
+                         f"Service ticket {p.get('id')}: {p.get('issue')}<br>"
+                         f"Status: {_plain_words(p.get('status'))} · Priority: {_priority_label(p.get('priority'))} · Stage: {_stage_label(p.get('stage'))}")
             elif "Conversation" in labels:
                 key = f"cv:{nid}"
                 add_node(key, "conversation",
                          f"💬 {(p.get('summary') or '')[:28]}",
-                         f"Conversation: {p.get('summary')}<br>Topic: {_convo_topic(p.get('intent'))}")
+                         f"Chat: {p.get('summary')}<br>Topic: {_convo_topic(p.get('intent'))}")
             elif "Callback" in labels:
                 key = f"cb:{p.get('id')}"
                 add_node(key, "callback", f"📞 {p.get('topic', '')[:24]}",
-                         f"Callback: {p.get('topic')}<br>Staff: {p.get('staff')} · Status: {p.get('status')}")
+                         f"Callback: {p.get('topic')}<br>Staff: {p.get('staff')} · Status: {_plain_words(p.get('status'))}")
             elif "Promise" in labels:
                 key = f"pr:{p.get('id')}"
                 add_node(key, "promise", f"🤝 {(p.get('promise') or '')[:24]}",
-                         f"Promise: {p.get('promise')}<br>Staff: {p.get('staff')} · Status: {p.get('status')}")
+                         f"Promise: {p.get('promise')}<br>Staff: {p.get('staff')} · Status: {_plain_words(p.get('status'))}")
         # edges: only rels touching the customer
         for r in self._rels:
             if r["from"] != c_nid and r["to"] != c_nid:
@@ -401,12 +423,12 @@ class MemoryGraph:
             if "Callback" in labels:
                 key = f"cb:{p.get('id')}"
                 add_node(key, "callback", f"📞 {p.get('topic', '')[:24]}",
-                         f"Callback: {p.get('topic')}<br>Staff: {p.get('staff')} · Status: {p.get('status')}")
+                         f"Callback: {p.get('topic')}<br>Staff: {p.get('staff')} · Status: {_plain_words(p.get('status'))}")
                 add_edge(c_key, key, "OWES")
             else:
                 key = f"pr:{p.get('id')}"
                 add_node(key, "promise", f"🤝 {(p.get('promise') or '')[:24]}",
-                         f"Promise: {p.get('promise')}<br>Staff: {p.get('staff')} · Status: {p.get('status')}")
+                         f"Promise: {p.get('promise')}<br>Staff: {p.get('staff')} · Status: {_plain_words(p.get('status'))}")
                 add_edge(c_key, key, "PROMISED")
         return {"nodes": nodes, "edges": edges,
                 "customer": {"name": cp.get("name"), "phone": phone}}
