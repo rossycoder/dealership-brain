@@ -74,7 +74,7 @@ def _veh_line(v: dict) -> str:
     if v.get("title_status"):
         bits.append(f"{v['title_status']} title")
     return (f"- {v['year']} {v['make']} {v['model']} ({', '.join(bits)}) "
-            f"at ${v['price']:,} ({v['stock_no']})")
+            f"at ${v['price']:,} (stock #{v['stock_no']})")
 
 
 def heuristic_reply(intent: str, context: dict) -> str:

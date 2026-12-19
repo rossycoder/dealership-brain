@@ -295,12 +295,12 @@ class MemoryGraph:
                      "in_progress", "quality_check", "ready"]
 
     STAGE_MESSAGES = {
-        "received": "Hi {name}, we've received your car for: {issue}. Ticket {id}. We'll keep you posted at every step. — Velocity Motors",
-        "diagnosing": "Hi {name}, our technicians are now diagnosing your car (Ticket {id}). We'll update you once we know more. — Velocity Motors",
-        "parts_ordered": "Hi {name}, we've ordered the parts needed for your car (Ticket {id}). We'll notify you when they arrive. — Velocity Motors",
-        "in_progress": "Hi {name}, repair work on your car has started (Ticket {id}). Our team is on it. — Velocity Motors",
-        "quality_check": "Hi {name}, your car (Ticket {id}) is in final quality check. Almost ready! — Velocity Motors",
-        "ready": "Hi {name}, great news! Your car is ready for pickup (Ticket {id}). Please visit us at your convenience. — Velocity Motors",
+        "received": "Hi {name}, we've received your car for: {issue}. We'll keep you posted at every step. — Velocity Motors",
+        "diagnosing": "Hi {name}, our technicians are now diagnosing your car. We'll update you once we know more. — Velocity Motors",
+        "parts_ordered": "Hi {name}, we've ordered the parts needed for your car. We'll notify you when they arrive. — Velocity Motors",
+        "in_progress": "Hi {name}, repair work on your car has started. Our team is on it. — Velocity Motors",
+        "quality_check": "Hi {name}, your car is in final quality check. Almost ready! — Velocity Motors",
+        "ready": "Hi {name}, great news! Your car is ready for pickup. Please visit us at your convenience. — Velocity Motors",
     }
 
     def list_tickets(self):
@@ -590,6 +590,7 @@ class MemoryGraph:
             if name and name not in staff:
                 staff[name] = {"name": name, "role": role,
                                "cb_total": 0, "cb_done": 0, "cb_on_time": 0,
+                               "cb_overdue": 0,
                                "pr_total": 0, "pr_kept": 0, "pr_overdue": 0}
             return staff.get(name)
 
@@ -605,6 +606,8 @@ class MemoryGraph:
                 s["cb_done"] += 1
                 if p.get("done_on_time"):
                     s["cb_on_time"] += 1
+            elif (p.get("promised_at") or 0) < now:
+                s["cb_overdue"] += 1
         for _, n in self._find("Promise"):
             p = n["props"]
             s = ensure(p.get("staff"))
@@ -618,7 +621,8 @@ class MemoryGraph:
         board = []
         for s in staff.values():
             s["score"] = s["cb_on_time"] * 10 + s["pr_kept"] * 10 + s["cb_done"] * 2
-            s["cb_compliance"] = round(100 * s["cb_on_time"] / s["cb_done"], 1) if s["cb_done"] else 100.0
+            _den = s["cb_done"] + s.get("cb_overdue", 0)
+            s["cb_compliance"] = round(100 * s["cb_on_time"] / _den, 1) if _den else 100.0
             board.append(s)
         board.sort(key=lambda s: s["score"], reverse=True)
         return {"leaderboard": board}

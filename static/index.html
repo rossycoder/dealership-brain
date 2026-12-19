@@ -589,6 +589,72 @@ table.cmp tr:last-child td{border-bottom:none}
   .guide-btn{flex:1;justify-content:flex-start}
   .partner-ctas .btn{flex:1;justify-content:center}
 }
+/* ================= DESIGN FIXES (2026-12-19 review) ================= */
+/* Contrast: raise secondary text to readable levels on the dark theme.
+   --dim and --faint now clear WCAG AA (4.5:1) for small text against
+   the panel backgrounds; the premium dark look is unchanged. */
+:root{--dim:#b6c3e6; --faint:#a3b2d8}
+::placeholder{color:#93a5cc;opacity:1}
+/* Hero: the product one-liner leads, right under the headline. */
+.hero-oneliner{margin:16px 0 0;font-size:17.5px;line-height:1.6;color:#e8efff;max-width:760px;font-weight:600}
+.hero-oneliner b{color:#fff}
+/* One consolidated honesty strip before the console (replaces the
+   three stacked notices). Every honesty fact stays, stated once. */
+.honesty-strip{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-start;margin:14px 0 2px;
+  padding:13px 16px;border-radius:14px;border:1px solid rgba(251,191,36,.32);
+  background:rgba(251,191,36,.06);font-size:13px;line-height:1.6;color:#fde68a;max-width:980px}
+.honesty-strip .hs-item{display:flex;gap:8px;align-items:flex-start;flex:1 1 260px;min-width:0}
+.honesty-strip .hs-item svg{flex:none;margin-top:2px;color:#fcd34d}
+.honesty-strip b{color:#fff7d6}
+/* Tabs: label and overdue badge stack cleanly inside every core tab
+   (badge on its own line, never wrapping or dropping unevenly), all
+   tabs share one height, and Pilot report pairs with More tools so
+   no tab is orphaned alone on a row. */
+.tabs{align-items:stretch}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-height:56px;overflow-wrap:normal}
+.tab .badge{font-size:9.5px;padding:2px 8px;letter-spacing:.3px}
+.tab.morebtn{grid-column:auto;flex-direction:row;min-height:56px}
+.tab.more-tab{min-height:48px}
+/* Quick-capture preview: Confirm/Cancel stay pinned to the bottom of
+   the scrolling pane, always visible without hunting through an
+   inner scroll. */
+.cap-actions{position:sticky;bottom:-2px;z-index:3;display:flex;gap:8px;flex-wrap:wrap;
+  margin-top:6px;padding:10px 0 4px;background:linear-gradient(180deg,rgba(10,19,41,0),#0a1329 38%);
+  border-top:1px solid rgba(125,211,252,.22)}
+.cap-actions .btn{flex:1 1 auto}
+.cap-actions .btn.ghost{flex:0 1 auto}
+@media(max-width:720px){
+  .hero-oneliner{font-size:16px}
+  .honesty-strip{font-size:12.5px;padding:11px 13px;gap:8px 14px}
+  .honesty-strip .hs-item{flex:1 1 100%}
+  .tab{min-height:54px}
+  .tab .badge{font-size:9px;padding:2px 6px}
+  .cap-actions{bottom:-2px}
+  .cap-actions .btn{flex:1 1 100%}
+  .cap-actions .btn.ghost{flex:1 1 100%}
+}
+/* Form validation: missing fields are named inline and outlined —
+   an empty form can never create a nameless entry. */
+.field-err{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(248,113,113,.18)!important}
+.formerr{background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.45);color:#fecaca;
+  border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;margin-bottom:10px}
+/* "What is this?" — scrolls to the hero and pulses the product line. */
+.hero-oneliner.hl-pulse{border-radius:12px;animation:hlpulse 1.2s ease 2}
+@keyframes hlpulse{0%,100%{box-shadow:0 0 0 0 rgba(56,189,248,0)}
+  50%{box-shadow:0 0 0 4px rgba(56,189,248,.45)}}
+/* Activity feed rows */
+.actrow{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;
+  background:rgba(255,255,255,.02);margin-bottom:8px;font-size:13px;line-height:1.5;min-width:0}
+.actrow .aic{flex:none;font-size:16px;line-height:1.3}
+.actrow .atx{min-width:0;overflow-wrap:anywhere}
+.actrow .atm{color:var(--dim);font-size:11.5px;margin-top:2px}
+/* Pilot report rate bars (one labeled bar per scope) */
+.ratebar{margin-top:12px}
+.ratebar .rb-head{display:flex;justify-content:space-between;gap:10px;font-size:13px;flex-wrap:wrap}
+.ratebar .rb-track{height:12px;border-radius:8px;background:rgba(148,163,184,.2);overflow:hidden;margin-top:4px}
+.ratebar .rb-fill{height:100%;background:linear-gradient(90deg,#38bdf8,#34d399)}
+.ratebar .rb-sub{color:var(--dim);font-size:12px;margin-top:3px}
 /* Pilot report printing: only the report page reaches paper/PDF. */
 @media print{
   body.printing-report *{visibility:hidden !important}
@@ -702,8 +768,8 @@ table.cmp tr:last-child td{border-bottom:none}
       <a href="#mktFaq">FAQ</a>
     </nav>
     <div class="nav-cta">
-      <button class="btn ghost" type="button" onclick="openAuth('login')">Login</button>
-      <button class="btn" type="button" onclick="openAuth('signup')">Start free trial</button>
+      <button class="btn ghost" type="button" id="navLogin" onclick="openAuth('login')">Login</button>
+      <button class="btn" type="button" id="navSignup" onclick="openAuth('signup')">Start free trial</button>
     </div>
   </header>
 
@@ -713,7 +779,8 @@ table.cmp tr:last-child td{border-bottom:none}
       <div>
         <p class="mkt-eyebrow">For car dealerships · by GearShift Digital</p>
         <h2>Your team makes promises. <span class="hl">This system makes sure they&rsquo;re kept.</span></h2>
-        <p class="mkt-sub">Everybody answers leads. Nobody tracks the promises your own team makes. Dealership Brain answers every lead <b>24/7</b>, remembers every customer — and captures every <b>&ldquo;I&rsquo;ll call you back at 3&rdquo;</b> from the conversation, watches the clock, and <b>escalates it to the manager before it slips</b>. A missed callback is a deal your competitor closes.</p>
+        <p class="hero-oneliner">Dealership Brain answers your leads <b>24/7</b> and tracks every callback promise your team makes — reminding the owner and <b>escalating to the manager before the promise slips</b>.</p>
+        <p class="mkt-sub">Everybody answers leads. Nobody tracks the promises your own team makes. Dealership Brain remembers every customer — and captures every <b>&ldquo;I&rsquo;ll call you back at 3&rdquo;</b> from the conversation, then watches the clock. A missed callback is a deal your competitor closes.</p>
         <div class="mkt-ctas">
           <a class="btn" href="#demo"><svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>Try the live demo</a>
           <a class="btn ghost" href="#mktPricing">See pricing</a>
@@ -757,8 +824,11 @@ table.cmp tr:last-child td{border-bottom:none}
       <p class="mkt-eyebrow">Live demo</p>
       <h2>Don&rsquo;t take our word for it. Run it.</h2>
       <p>This is the real product running on a fictional dealership, Velocity Motors. Chat as a customer on the left; watch the manager tools react on the right. Three guided runs get you to the point in under a minute:</p>
-      <p class="demo-oneliner"><b>What Dealership Brain does:</b> it answers your leads 24/7 and tracks every callback promise your team makes — reminding the owner and escalating to the manager before the promise slips.</p>
-      <p class="demo-honest"><b>Honest note:</b> promises made in this website chat are captured automatically, and staff can log a promise in plain words — <i>“I'll call Ahmed back at 3”</i> — in the Promise Tracker, no form needed. Automatic capture from phone calls and WhatsApp is not live yet.</p>
+      <div class="honesty-strip" role="note" aria-label="Honest notes about this demo">
+        <span class="hs-item" id="demoNotice"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span><b>Demo workspace:</b> “Velocity Motors” and every customer, vehicle &amp; ticket here are <b>fictional</b> — the memory and assistant logic are 100% real.</span></span>
+        <span class="hs-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg><span><b>How promises get in:</b> promises made in this website chat are captured automatically, and staff can log a promise in plain words — <i>“I'll call Ahmed back at 3”</i> — in the Promise Tracker, no form needed.</span></span>
+        <span class="hs-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span><b>Not live yet:</b> automatic capture from phone calls and WhatsApp. Today those promises enter through the staff quick-capture above.</span></span>
+      </div>
     </div>
     <div class="guide-bar" aria-label="Guided demo runs">
       <span class="gl">See it in under a minute</span>
@@ -787,12 +857,8 @@ table.cmp tr:last-child td{border-bottom:none}
     <span class="wsbadge" id="wsBadge">Demo workspace: Velocity Motors</span>
     <button class="rolebtn" type="button" onclick="openPricing()">Pricing</button>
     <button class="rolebtn" type="button" id="btnIntro" onclick="mktShow()">What is this?</button>
-    <button class="rolebtn" type="button" id="btnLogin" onclick="openAuth('login')">Login</button>
-    <button class="rolebtn on" type="button" id="btnSignup" onclick="openAuth('signup')">Start free trial</button>
     <button class="rolebtn" type="button" id="btnLogout" style="display:none" onclick="saasLogout()">Logout</button>
   </div>
-
-  <div class="demo" id="demoNotice">Demo data notice — dealership “Velocity Motors” and every customer, vehicle &amp; ticket shown here are <b>fictional</b>. The memory and assistant logic are 100% real.</div>
 
   <div class="demo" id="onboardBar" style="display:none;background:rgba(52,211,153,.07);border-color:rgba(52,211,153,.35)"></div>
 
@@ -819,7 +885,7 @@ table.cmp tr:last-child td{border-bottom:none}
     <!-- SIDEBAR -->
     <div class="side">
       <div class="card">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn ghost" onclick="reseed()" title="Restore the fictional Velocity Motors demo data"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-2.6-6.4M21 4v5h-5"/></svg>Reset demo data</button></div>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn ghost" id="resetBtn" onclick="reseedArm(this)" title="Restore the fictional Velocity Motors demo data"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-2.6-6.4M21 4v5h-5"/></svg>Reset demo data</button></div>
         <div class="tabwrap">
           <div class="tabs" id="tabStrip" aria-label="Demo tools">
           <div class="tab core-tab on" onclick="tab('promises',this)" data-tab="promises" data-role="manager" data-core="manager">Promise Tracker <span id="prAlert"></span></div>
@@ -842,7 +908,8 @@ table.cmp tr:last-child td{border-bottom:none}
           <div class="tab core-tab" onclick="tab('memory',this)" data-tab="memory" data-role="customer" data-core="customer">Customer Notes</div>
           </div>
         </div>
-        <div class="pane scroll" id="pane-trace"><div id="trace" style="color:var(--dim);font-size:13px">A plain-English summary of what the assistant did appears here after your first message.</div></div>
+        <div class="pane scroll" id="pane-trace"><div id="chatSummary"></div><div id="activityFeed" style="color:var(--dim);font-size:13px">Loading activity…</div></div>
+        <div class="pane scroll" id="pane-watch"><div id="watchBody" style="color:var(--dim);font-size:13px">Loading Promise Watch…</div></div>
         <div class="pane scroll" id="pane-callbacks"><div id="cbBody" style="color:var(--dim);font-size:13px">Loading callbacks…</div></div>
         <div class="pane on scroll" id="pane-promises"><div id="prBody" style="color:var(--dim);font-size:13px">Loading promises…</div></div>
         <div class="pane scroll" id="pane-alerts"><div id="alBody" style="color:var(--dim);font-size:13px">Loading alert log…</div></div>
@@ -1041,6 +1108,7 @@ table.cmp tr:last-child td{border-bottom:none}
     </div>
     <div class="partner-ctas">
       <a class="btn" href="mailto:rozeena.careers031@gmail.com?subject=Founding%20partner"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Email &ldquo;Founding partner&rdquo;</a>
+      <a class="btn ghost" href="https://wa.me/923408276792" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>WhatsApp</a>
       <a class="btn ghost" href="#demo">Try the live demo first</a>
     </div>
     <p class="mkt-note">Two or three sentences is enough: who you are, the dealers you can reach, and why missed callbacks are worth fixing. Replies come from the founder, personally.</p>
@@ -1103,6 +1171,7 @@ table.cmp tr:last-child td{border-bottom:none}
         <a href="#partner">Founding partner</a>
         <a href="#mktFaq">FAQ</a>
         <a href="mailto:rozeena.careers031@gmail.com">rozeena.careers031@gmail.com</a>
+        <a href="https://wa.me/923408276792" target="_blank" rel="noopener">WhatsApp</a>
         <a href="#" onclick="openAuth('signup');return false;">Start free trial</a>
       </div>
       <div>
@@ -1120,13 +1189,15 @@ table.cmp tr:last-child td{border-bottom:none}
 
 <script>
 const $=id=>document.getElementById(id);
-const chat=$('chat'), traceEl=$('trace');
+const chat=$('chat'), traceEl=$('chatSummary');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3800);}
 let _activeTabName='promises';
 let _moreTabsOpen=false;
-function paneNameFor(name){return name==='watch'?'promises':name;}
+/* Every tab owns its pane: Promise Tracker opens the tracker list,
+   Promise Watch opens its own check view — never each other's. */
+function paneNameFor(name){return name;}
 function tab(name,el){
   _activeTabName=name;
   document.querySelectorAll('.tab[data-tab]').forEach(x=>x.classList.toggle('on',x.dataset.tab===name));
@@ -1182,6 +1253,7 @@ function toggleMoreTabs(){
    open; form tabs render once (re-rendering would wipe typed input),
    except Drive, whose bookings list refreshes on every open. */
 const TAB_LOADERS={callbacks:()=>showCallbacks(),promises:()=>showPromises(),
+  watch:()=>showWatch(),trace:()=>showActivity(),
   alerts:()=>showAlerts(),service:()=>showService(),churn:()=>showChurn(),
   graph:()=>showStats(),team:()=>showLeaderboard(),
   report:()=>showPilotReport(),settings:()=>showSettings()};
@@ -1198,7 +1270,7 @@ function autoLoadTab(name){
 }
 function goTab(name){
   _tabReady.add(name);
-  const activeName=(_activeTabName==='watch'&&name==='promises')?'watch':name;
+  const activeName=name;
   _activeTabName=activeName;
   const activeEl=document.querySelector(`.tab[data-tab="${activeName}"]`);
   if(activeEl&&!activeEl.dataset.core)_moreTabsOpen=true;
@@ -1218,6 +1290,34 @@ function fmtWhen(ms){
   try{return new Intl.DateTimeFormat('en-US',{timeZone:WS_TZ,month:'short',day:'numeric',
     hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(ms));}
   catch(e){return new Date(ms).toLocaleString();}
+}
+/* Human references: dealers see "John Miller — callback, Dec 19,
+   3:00 PM EST", never a raw record id. Internal ids stay in the API
+   and in data attributes / button handlers only. */
+function humanRef(name,kind,whenMs){
+  const who=String(name||'Customer').trim()||'Customer';
+  return `${who} — ${kind}, ${fmtWhen(whenMs)}`;
+}
+function cleanPromiseText(t){
+  /* Stored chat promises from before this fix carry a trailing
+     "(CB-…)" — strip raw ids from anything a dealer reads. */
+  return String(t??'').replace(/\(\s*(?:CB|PR|AL|TD|T)-[0-9A-Za-z-]+\s*\)/g,'')
+    .replace(/\b(?:CB|PR|AL|TD)-[0-9]{6,}[0-9A-Za-z-]*/g,'')
+    .replace(/\s{2,}/g,' ').replace(/\s+([.,])/g,'$1').trim();
+}
+function humanizeIds(s){
+  return String(s??'').replace(/\b(?:CB|PR|AL|TD)-[0-9]{6,}[0-9A-Za-z-]*/g,'')
+    .replace(/\bticket T-[0-9]{6,}[0-9A-Za-z-]*/g,'service ticket')
+    .replace(/[ \t]{2,}/g,' ').trim();
+}
+function stripRawIds(s){
+  /* Reply-safe: remove raw record ids without touching line breaks
+     (markdown tables/lists in chat replies must survive). */
+  return String(s??'')
+    .replace(/\(\s*(?:CB|PR|AL|TD|T)-[0-9A-Za-z-]+\s*\)/g,'')
+    .replace(/\b(?:CB|PR|AL|TD)-[0-9]{6,}[0-9A-Za-z-]*/g,'')
+    .replace(/\bticket T-[0-9]{6,}[0-9A-Za-z-]*/g,'service ticket')
+    .replace(/[ \t]{2,}/g,' ').replace(/[ \t]+([.,])/g,'$1');
 }
 function fmtDate(ms){
   if(!ms)return '—';
@@ -1285,8 +1385,55 @@ function memoryLabel(k){
 /* Activity summary: plain English only. Internal labels and raw data
    never reach the public UI. */
 function setTrace(title,pairs){
-  traceEl.innerHTML=`<div style="font-weight:700;margin-bottom:8px">${esc(title)}</div>`+
-    pairs.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b style="text-align:right;max-width:65%">${esc(v)}</b></div>`).join('');
+  traceEl.innerHTML=`<div style="border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:12px;margin-bottom:12px;background:rgba(56,189,248,.05)"><div style="font-weight:700;margin-bottom:8px">${esc(title)}</div>`+
+    pairs.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b style="text-align:right;max-width:65%">${esc(v)}</b></div>`).join('')+`</div>`;
+  if($('pane-trace').classList.contains('on'))showActivity(true);
+}
+/* Activity feed: the workspace's real recent events — captures,
+   escalations, approvals, sends, bookings, kept promises — newest
+   first, human wording, no raw ids. The empty state shows only
+   when truly nothing has happened yet. */
+async function showActivity(keepSummary){
+  goTab('trace');const b=$('activityFeed');if(!b)return;
+  if(!keepSummary)b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading activity…';
+  try{
+    const [pr,cb,al,td]=await Promise.all([
+      (await fetch('/api/promises')).json(),
+      (await fetch('/api/callbacks')).json(),
+      (await fetch('/api/alerts?limit=50')).json(),
+      (await fetch('/api/testdrive/list')).json()]);
+    if(pr.timezone)WS_TZ=pr.timezone;
+    const ev=[];
+    (pr.promises||[]).forEach(p=>{
+      ev.push({t:p.created_at||0,ic:'🤝',tx:`<b>Promise captured</b> — ${esc(p.customer_name)}: “${esc(cleanPromiseText(p.promise))}” · due ${fmtWhen(p.deadline_at)} · owner ${esc(p.staff)}`});
+      if(p.status==='done'&&p.done_at)
+        ev.push({t:p.done_at,ic:'✔️',tx:`<b>Promise kept</b> — ${esc(p.customer_name)}: “${esc(cleanPromiseText(p.promise))}”${p.done_on_time?' (on time)':' (late)'}`});
+    });
+    (cb.callbacks||[]).forEach(c=>{
+      ev.push({t:c.created_at||0,ic:'📞',tx:`<b>Callback booked</b> — ${esc(humanRef(c.customer_name,'callback',c.promised_at))} · ${esc(c.topic||'follow-up')} · owner ${esc(c.staff)}`});
+      if(c.status==='done'&&c.done_at)
+        ev.push({t:c.done_at,ic:'✔️',tx:`<b>Callback done</b> — ${esc(c.customer_name)} · ${esc(c.topic||'follow-up')}${c.done_on_time?' (on time)':' (late)'}`});
+    });
+    (al.alerts||[]).forEach(a=>{
+      const kind=a.event==='callback_overdue'?'Missed callback escalated'
+        :a.event==='promise_overdue'?'Broken promise escalated'
+        :a.event==='promise_reminder'?'Promise reminder logged':'Alert logged';
+      ev.push({t:a.created_at||0,ic:a.event==='promise_reminder'?'⏳':'🚨',
+        tx:`<b>${kind}</b> — ${esc(a.customer_name||'')} · ${esc(cleanPromiseText(a.reason||''))}`});
+      if(a.approved_at)
+        ev.push({t:a.approved_at,ic:'✅',tx:`<b>Recovery draft approved</b> — ${esc(a.customer_name||'')} · by ${esc(a.approved_by||'Manager')}`});
+      if(a.sent_at)
+        ev.push({t:a.sent_at,ic:'✉️',tx:`<b>Recovery email sent</b> — ${esc(a.customer_name||'')}`});
+    });
+    (td.bookings||[]).forEach(t=>{
+      ev.push({t:t.created_at||0,ic:'🚗',tx:`<b>Test drive booked</b> — ${esc(t.customer_name||'')} · ${esc(t.year||'')} ${esc(t.make||'')} ${esc(t.model||'')} · ${esc(t.date||'')} at ${esc(t.time_slot||'')}`});
+    });
+    ev.sort((x,y)=>y.t-x.t);
+    const top=ev.slice(0,25);
+    b.innerHTML=`<div style="font-weight:700;margin-bottom:8px">Recent activity</div>`+
+      (top.length?top.map(e=>`<div class="actrow"><span class="aic">${e.ic}</span><span class="atx">${e.tx}<div class="atm">${fmtWhen(e.t)}</div></span></div>`).join('')
+        :'<div style="color:var(--dim)">Nothing has happened yet. Book a callback, capture a promise, or run a guided demo — every event lands here with its time.</div>');
+  }catch(e){b.textContent='Failed: '+e.message;}
 }
 
 /* ---------- role switcher (Customer / Manager) ---------- */
@@ -1381,16 +1528,16 @@ async function send(){
     const tags=[{t:j.returning_customer?'Returning customer':'New customer',c:j.returning_customer?'g':''}];
     if(j.context_used&&j.context_used.promise_id)tags.push({t:'Promise tracked',c:'g'});
     addMsg('bot',esc(agentLabel(j.agent)),
-      md2html(j.reply||'(no reply)'),tags);
+      md2html(stripRawIds(j.reply||'(no reply)')),tags);
     const pairs=[['Assistant',agentLabel(j.agent)],
       ['Customer',j.returning_customer?'Returning — past conversations found':'New — no prior conversations']];
     if(j.context_used&&j.context_used.callback_id)
-      pairs.push(['Callback booked',`${j.context_used.callback_id} · due ${j.context_used.promised_at_local||''}`]);
+      pairs.push(['Callback booked',`due ${j.context_used.promised_at_local||''}`]);
     if(j.context_used&&j.context_used.promise_id)
-      pairs.push(['Promise tracked',j.context_used.promise_id]);
+      pairs.push(['Promise tracked','in the Promise Tracker']);
     if(j.context_used&&j.context_used.vehicles!==undefined)
       pairs.push(['Vehicles shown',String(j.context_used.vehicles)]);
-    (j.actions_taken||[]).forEach(a=>pairs.push(['Action',a]));
+    (j.actions_taken||[]).forEach(a=>pairs.push(['Action',humanizeIds(a)]));
     setTrace('What the assistant did',pairs);
   }catch(e){untype();toast('Chat failed: '+e.message);}
   $('sendBtn').disabled=false;
@@ -1466,8 +1613,29 @@ async function showStats(){
       :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>';
   }catch(e){b.textContent='Failed: '+e.message;toast('Customer Memory check failed: '+e.message);}
 }
+/* Two-step inline confirm (no native confirm() dialog — browser
+   automation auto-dismisses native dialogs, which silently aborted
+   the reset; the button then appeared broken). First click arms,
+   second click within 5s runs the reset. */
+let _resetArmed=false,_resetArmTimer=null;
+function reseedArm(btn){
+  if(!_resetArmed){
+    _resetArmed=true;
+    btn.dataset.orig=btn.innerHTML;
+    btn.innerHTML='Click again to confirm reset — this wipes all demo entries';
+    btn.style.borderColor='var(--bad)';btn.style.color='var(--bad)';
+    clearTimeout(_resetArmTimer);
+    _resetArmTimer=setTimeout(()=>{ _resetArmed=false;
+      btn.innerHTML=btn.dataset.orig||btn.innerHTML;
+      btn.style.borderColor='';btn.style.color=''; },5000);
+    return;
+  }
+  _resetArmed=false;clearTimeout(_resetArmTimer);
+  btn.innerHTML=btn.dataset.orig||btn.innerHTML;
+  btn.style.borderColor='';btn.style.color='';
+  reseed();
+}
 async function reseed(){
-  if(!confirm('Reset ALL demo data? This wipes the shared demo data (callbacks, promises, tickets too).'))return;
   const active=_activeTabName||'promises';
   try{
     /* Reset, then VERIFY the fresh seed actually landed: no
@@ -1475,7 +1643,8 @@ async function reseed(){
        timezone back to America/New_York. One retry if a stale
        serverless instance answered the first attempt. */
     let clean=false;
-    for(let attempt=0;attempt<2&&!clean;attempt++){
+    for(let attempt=0;attempt<3&&!clean;attempt++){
+      if(attempt)await new Promise(r=>setTimeout(r,600));
       const r=await (await fetch('/api/seed',{method:'POST'})).json();
       if(!r.ok)throw new Error(r.error||'reset failed');
       const [pr,cb,al,st]=await Promise.all([
@@ -1525,7 +1694,7 @@ async function showCallbacks(){
     const rows=(cb.callbacks||[]);
     const stats=cb.stats||{compliance_pct:100,overdue_now:rows.filter(c=>c.overdue&&c.status!=='done').length};
     const form=`<div class="formgrid" style="margin-bottom:12px">
-        <label>Log a callback promise (demo)</label>
+        <label>Log a callback promise (demo) — name, phone, topic &amp; time required</label>
         <input id="cbName" placeholder="Customer name">
         <input id="cbPhone" placeholder="Customer phone e.g. +1 614-555-0100">
         <input id="cbTopic" placeholder="Topic e.g. Test drive follow-up">
@@ -1547,7 +1716,7 @@ async function showCallbacks(){
           :`<span class="badge due">due in ${fmtDur(c.due_in_ms)}</span>`;
         return `<div class="cbrow${c.overdue&&c.status!=='done'?' overdue':''}${window._newCbId===c.id?' newrow':''}" data-cb-id="${esc(c.id)}">
           <div class="rowhead"><b>${esc(c.topic||'(no topic)')}</b>${badge}</div>
-          <div class="sub">👤 ${esc(c.customer_name)} · ${esc(c.customer_phone)}<br>🧑‍💼 ${esc(c.staff)} · promised ${fmtWhen(c.promised_at)}</div>
+          <div class="sub">👤 ${esc(c.customer_name)} · ${esc(c.customer_phone)}<br>📌 ${esc(humanRef(c.customer_name,'callback',c.promised_at))}<br>🧑‍💼 ${esc(c.staff)}</div>
           <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
           ${c.status!=='done'?`<button class="mini" onclick="completeCallback('${esc(c.id)}')">✓ Mark done</button>`:''}
           ${c.overdue&&c.status!=='done'?`<button class="mini" onclick="sendCallbackAlert('${esc(c.id)}')">📢 Manager alert</button>`:''}
@@ -1561,10 +1730,33 @@ async function showCallbacks(){
     }
   }catch(e){b.textContent='Failed: '+e.message;}
 }
+/* Inline form validation: name the missing fields, outline them,
+   and never submit an empty form. The server enforces the same rule. */
+function validateForm(fields,slotId){
+  const missing=[];
+  fields.forEach(([id,label])=>{
+    const el=$(id);if(!el)return;
+    const bad=!el.value.trim();
+    el.classList.toggle('field-err',bad);
+    if(bad)missing.push(label);
+  });
+  const slot=$(slotId);
+  if(missing.length){
+    if(slot)slot.innerHTML=`<div class="formerr">⚠️ Please fill in: <b>${missing.join(', ')}</b>. Nothing was logged.</div>`;
+    const first=$(fields.find(([id])=>!$(id).value.trim())[0]);
+    if(first)first.focus();
+    return false;
+  }
+  if(slot)slot.innerHTML='';
+  return true;
+}
 async function addCallback(){
-  const body={customer_name:$('cbName').value.trim(),customer_phone:$('cbPhone').value.trim()||'+16145550100',
-    topic:$('cbTopic').value.trim()||'Follow-up call',promised_local:$('cbWhen').value||''};
+  if(!validateForm([['cbName','customer name'],['cbPhone','customer phone'],
+      ['cbTopic','callback topic'],['cbWhen','callback due date & time']],'cbConfirm'))return;
+  const body={customer_name:$('cbName').value.trim(),customer_phone:$('cbPhone').value.trim(),
+    topic:$('cbTopic').value.trim(),promised_local:$('cbWhen').value||''};
   const j=await (await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  if(!j.ok){const s=$('cbConfirm');if(s)s.innerHTML=`<div class="formerr">⚠️ ${esc(j.error||'Could not log the callback.')}</div>`;return;}
   window._newCbId=j.id||null;
   await showCallbacks();refreshBadges();
   const slot=$('cbConfirm');
@@ -1632,22 +1824,39 @@ async function refreshAlerts(){
 }
 
 // ================= ALERT LOG (escalation audit trail) =================
+/* One status line per alert — the draft's state is stated once, in
+   the row header badge, and the actions below never restate a
+   second, conflicting state. */
+function alertStatus(a){
+  if(a.recovery_draft){
+    if(a.send_status==='sent')
+      return {cls:'done',text:'Sent by email ✓',
+        sub:`to ${a.customer_email||''} · ${fmtWhen(a.sent_at)} · approved by ${a.approved_by||'Manager'}`};
+    if(a.send_status==='demo_would_send')
+      return {cls:'done',text:'Approved — demo, no real email sent',
+        sub:`approved by ${a.approved_by||'Manager'} · ${fmtWhen(a.approved_at)}`};
+    if(a.approval_status==='approved')
+      return {cls:'due',text:a.send_status==='send_failed'?'Approved — send failed, try again':'Approved — not sent yet',
+        sub:`approved by ${a.approved_by||'Manager'} · ${fmtWhen(a.approved_at)}`};
+    return {cls:'due',text:'Draft ready — waiting for manager approval',sub:''};
+  }
+  if(a.outcome==='webhook_sent')return {cls:'done',text:'Manager notified ✓',sub:''};
+  if(a.outcome==='webhook_failed')return {cls:'overdue',text:'Alert failed ❌',sub:''};
+  if(a.outcome==='reminder_logged')return {cls:'due',text:'Reminder logged 📝',sub:''};
+  return {cls:'due',text:'Logged',sub:''};
+}
 function draftActionsHtml(a,emailChannel,isDemoWs){
   const id=esc(a.id||'');
-  if(a.send_status==='sent'){
-    return `<div style="margin-top:8px"><span class="badge done">sent by email ✓</span>
-      <span style="color:var(--dim);font-size:12px"> to ${esc(a.customer_email||'')} · ${fmtWhen(a.sent_at)} · approved by ${esc(a.approved_by||'Manager')}</span></div>`;
-  }
+  if(a.send_status==='sent')return '';
   if(a.approval_status!=='approved'){
     return `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="mini" type="button" onclick="approveDraft('${id}')">✓ Approve draft</button>
       <span style="color:var(--dim);font-size:12px">Nothing reaches the customer until you approve.</span></div>
       <div id="draftact-${id}"></div>`;
   }
-  const approvedLine=`<span class="badge done">approved ✓</span> <span style="color:var(--dim);font-size:12px">by ${esc(a.approved_by||'Manager')} · ${fmtWhen(a.approved_at)}</span>`;
   if(a.send_status==='demo_would_send'){
-    return `<div style="margin-top:8px">${approvedLine}<br>
-      <span style="color:var(--dim);font-size:12px">Demo workspace — no real email was sent. In your own workspace this sends by email once an email channel is connected.</span>
+    return `<div style="margin-top:8px">
+      <span style="color:var(--dim);font-size:12px">In your own workspace this sends by email once an email channel is connected.</span>
       <div style="margin-top:6px"><button class="mini" type="button" onclick="copyDraft('${id}')">📋 Copy text</button></div></div>`;
   }
   const failed=a.send_status==='send_failed'
@@ -1658,7 +1867,7 @@ function draftActionsHtml(a,emailChannel,isDemoWs){
       ?`<input id="sendmail-${id}" placeholder="Customer email" value="${esc(a.customer_email||'')}" style="max-width:230px">
         <button class="mini" type="button" onclick="sendDraft('${id}')">✉ Send by email</button>`
       :`<span style="color:var(--dim);font-size:12px">No email channel is connected to this workspace yet — copy the approved text and send it from your own email.</span>`);
-  return `<div style="margin-top:8px">${approvedLine}${failed}
+  return `<div style="margin-top:8px">${failed}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
       ${sendUi}
       <button class="mini" type="button" onclick="copyDraft('${id}')">📋 Copy text</button>
@@ -1710,10 +1919,8 @@ async function showAlerts(){
     const emailChannel=j.email_channel||'not_configured';
     const isDemoWs=(j.workspace||'demo')==='demo';
     b.innerHTML=(rows.length?rows.map(a=>{
-      const badge=a.outcome==='webhook_sent'?`<span class="badge done">manager notified ✓</span>`
-        :a.outcome==='webhook_failed'?`<span class="badge overdue">alert failed ❌</span>`
-        :a.outcome==='reminder_logged'?`<span class="badge due">reminder logged 📝</span>`
-        :`<span class="badge due">draft ready — not sent</span>`;
+      const st=alertStatus(a);
+      const badge=`<span class="badge ${st.cls}">${esc(st.text)}</span>`;
       const ev=a.event==='callback_overdue'?'📞 Missed callback'
         :a.event==='promise_overdue'?'🤝 Broken promise'
         :a.event==='promise_reminder'?'⏳ Promise reminder'
@@ -1723,7 +1930,7 @@ async function showAlerts(){
       const staffMsg=a.message?`<div class="wamsg">🧑‍💼 <b>Staff alert:</b>\n${esc(a.message)}</div>`:'';
       return `<div class="cbrow" style="margin-bottom:8px">
         <div class="rowhead"><b>${ev}</b>${badge}</div>
-        <div class="sub">${esc(a.reason||'')}<br>👤 ${esc(a.customer_name||'')} · ${esc(a.customer_phone||'')} · 🧑‍💼 ${esc(a.staff||'')}<br>⏰ ${fmtWhen(a.created_at)} · ref ${esc(a.ref_id||'')} · id ${esc(a.id||'')}</div>
+        <div class="sub">${esc(cleanPromiseText(a.reason||''))}<br>👤 ${esc(a.customer_name||'')} · ${esc(a.customer_phone||'')} · 🧑‍💼 ${esc(a.staff||'')}<br>📌 ${esc(humanRef(a.customer_name,a.event==='callback_overdue'?'callback':a.event==='promise_reminder'?'promise reminder':'promise',a.created_at))}${st.sub?`<br><span style="color:var(--dim)">${esc(st.sub)}</span>`:''}</div>
         ${draft}${staffMsg}
       </div>`;
     }).join(''):'<div style="color:var(--dim)">No escalations logged yet. Trigger one from an overdue callback or promise (📢 Manager alert) — every escalation is recorded here with its recovery draft, even when no manager-alert channel is connected.</div>');
@@ -1802,7 +2009,7 @@ function renderCapturePreview(text){
       <label>Deadline — date &amp; time (${zoneAbbr()||WS_TZ})</label>
       <input id="capWhen" type="datetime-local" value="${esc(p.deadline_input||'')}" onclick="this.showPicker&&this.showPicker()">
       ${quickTimeButtons('capWhen')}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+      <div class="cap-actions">
         <button class="btn" type="button" onclick="confirmCapture()">✓ Confirm — log this promise</button>
         <button class="btn ghost" type="button" onclick="$('capOut').innerHTML=''">Cancel</button>
       </div>
@@ -1812,6 +2019,17 @@ function renderCapturePreview(text){
   </div>`;
   const ownerSel=$('capOwner');
   if(ownerSel&&p.owner)ownerSel.value=p.owner;
+  /* Scroll the pane so the preview heading sits at the top: the
+     fields are readable first, and the pinned Confirm/Cancel bar
+     stays visible at the pane bottom — no hunting for buttons. */
+  const pane=$('pane-promises');
+  const box=out.querySelector('.confirmbox');
+  if(pane&&box){
+    pane.scrollTop += box.getBoundingClientRect().top
+      - pane.getBoundingClientRect().top - 8;
+  }
+  const nameEl=$('capName');
+  if(nameEl&&missing.includes('customer'))nameEl.focus();
 }
 async function confirmCapture(){
   const body={text:($('capText')||{}).value?.trim()||'',
@@ -1847,6 +2065,11 @@ async function showPilotReport(){
       <div style="font-weight:600;font-size:13px">${label}</div>
       <div style="color:var(--dim);font-size:12px">${sub||''}</div></div>`;
     const pct=Math.max(0,Math.min(100,j.compliance_pct||0));
+    const rateBar=(label,p,on,due)=>{const w=Math.max(0,Math.min(100,p||0));return `<div class="ratebar">
+        <div class="rb-head"><b>${label}</b><span>${w}%</span></div>
+        <div class="rb-track"><div class="rb-fill" style="width:${w}%"></div></div>
+        <div class="rb-sub">${on||0} of ${due||0} that came due were kept on time</div>
+      </div>`;};
     b.innerHTML=`<div id="reportPrint">
       <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap">
         <div>
@@ -1862,13 +2085,10 @@ async function showPilotReport(){
         ${card(j.escalations_raised,'Escalations raised',`${j.reminders_logged} reminders logged`)}
         ${card(j.recoveries_approved,'Recoveries approved',`${j.recoveries_sent} sent by email`)}
       </div>
-      <div style="margin-top:14px">
-        <div style="display:flex;justify-content:space-between;font-size:13px"><b>Kept-on-time rate</b><span>${pct}%</span></div>
-        <div style="height:12px;border-radius:8px;background:rgba(148,163,184,.2);overflow:hidden;margin-top:4px">
-          <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#38bdf8,#34d399)"></div>
-        </div>
-        <div style="color:var(--dim);font-size:12px;margin-top:4px">Kept on time ÷ everything that came due (kept + missed). Counted from this workspace's own records.</div>
-      </div>
+      ${rateBar('Callbacks on time',(j.callbacks||{}).compliance_pct,(j.callbacks||{}).on_time,(j.callbacks||{}).due_total)}
+      ${rateBar('Promises kept on time',(j.promises||{}).compliance_pct,(j.promises||{}).on_time,(j.promises||{}).due_total)}
+      ${rateBar('Combined kept-on-time rate',pct,j.kept_on_time,j.due_total)}
+      <div style="color:var(--dim);font-size:12px;margin-top:6px">Every rate uses the same definition: kept on time ÷ everything that came due (kept + missed) in that scope. The callbacks rate is the Callback SLA number; the promises rate is the Promise Tracker number.</div>
       <div style="margin-top:14px;border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:12px;background:rgba(56,189,248,.05)">
         <div style="font-weight:700;margin-bottom:6px">What this saved you</div>
         ${(j.saved_summary||[]).map(s=>`<div style="margin:4px 0">• ${esc(s)}</div>`).join('')||'<div style="color:var(--dim)">No promises recorded yet — capture the first one and this page fills itself in.</div>'}
@@ -1938,10 +2158,10 @@ async function showPromises(){
     if(j.timezone)WS_TZ=j.timezone;
     await loadStaffContext();
     const rows=j.promises||[];
-    const watchBar=`<div class="watchbar" id="promiseWatchBar" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid rgba(56,189,248,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:rgba(56,189,248,.05)">
-      <span>🤖 <b>Promise Watch</b> — automatic check: reminders for promises due soon, manager alerts for overdue ones, every step written to the Alert Log.</span>
-      <button class="btn ghost" style="margin-left:auto" onclick="runPromiseWatch()">▶ Run check</button>
-    </div><div id="watchOut"></div>`;
+    const watchLink=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid rgba(56,189,248,.25);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:rgba(56,189,248,.05)">
+      <span>🤖 <b>Promise Watch</b> guards these deadlines — reminders before they are due, manager alerts when they slip.</span>
+      <button class="btn ghost" style="margin-left:auto" onclick="openPromiseWatch()">Open Promise Watch →</button>
+    </div>`;
     const form=`<div class="capcard" style="border:1px solid rgba(56,189,248,.35);border-radius:12px;padding:12px;margin-bottom:12px;background:rgba(56,189,248,.06)">
       <div style="font-weight:700;margin-bottom:2px">✍️ Quick promise capture</div>
       <div style="color:var(--dim);font-size:12.5px;margin-bottom:8px">Type it the way you said it — <i>“I'll call Ahmed back at 3”</i> or <i>“Promised Sara the SUV price by tomorrow 10 AM”</i> — and the system logs the promise with its owner and deadline. You confirm before anything is saved.</div>
@@ -1955,7 +2175,7 @@ async function showPromises(){
       <div id="capOut"></div>
     </div>
     <div class="formgrid" style="margin-bottom:12px">
-      <label>Or log a staff promise with the form (demo)</label>
+      <label>Or log a staff promise with the form (demo) — name, phone, promise &amp; deadline required</label>
       <input id="prName" placeholder="Customer name">
       <input id="prPhone" placeholder="Customer phone e.g. +1 614-555-0100">
       <input id="prText" placeholder="Promise e.g. Spare key shipped tomorrow">
@@ -1965,17 +2185,18 @@ async function showPromises(){
       <button class="btn ghost" onclick="addPromise()">+ Log promise</button>
     </div><div id="prConfirm"></div>`;
     const pc=j.counts||{overdue:rows.filter(p=>p.overdue&&p.status!=='done').length,due_soon:0,ok:0,done:0};
-    const prStats=`<div class="statgrid">
+    const prStats=`<div class="statgrid" style="grid-template-columns:1fr 1fr 1fr">
         <div class="stat"><b style="color:${pc.overdue?'var(--bad)':'var(--ok)'}">${pc.overdue||0}</b><span>promises overdue</span></div>
         <div class="stat"><b>${pc.done||0}</b><span>promises kept</span></div>
+        <div class="stat"><b>${pc.compliance_pct??100}%</b><span>promises kept on time</span></div>
       </div>`;
-    b.innerHTML=form+watchBar+prStats+(rows.length?rows.map(p=>{
+    b.innerHTML=form+watchLink+prStats+(rows.length?rows.map(p=>{
       const badge=p.status==='done'?`<span class="badge done">kept ✓</span>`
         :p.overdue?`<span class="badge overdue">broken · ${fmtDur(p.overdue_ms)} late</span>`
         :`<span class="badge due">due in ${fmtDur(p.due_in_ms)}</span>`;
       return `<div class="prrow${p.overdue&&p.status!=='done'?' overdue':''}${window._newPrId===p.id?' newrow':''}" data-pr-id="${esc(p.id)}" style="${p.overdue&&p.status!=='done'?'border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.05)':''}">
-        <div class="rowhead"><b>“${esc(p.promise)}”</b>${badge}</div>
-        <div class="sub">👤 ${esc(p.customer_name)} · 🧑‍💼 promised by ${esc(p.staff)}<br>deadline ${fmtWhen(p.deadline_at)}${p.source==='chat'?` · 💬 captured from chat${p.callback_id?' ('+esc(p.callback_id)+')':''}`:p.source==='staff-chat'?` · ✍️ captured from staff quick-entry${p.callback_id?' ('+esc(p.callback_id)+')':''}`:''}</div>
+        <div class="rowhead"><b>“${esc(cleanPromiseText(p.promise))}”</b>${badge}</div>
+        <div class="sub">👤 ${esc(p.customer_name)} · 🧑‍💼 promised by ${esc(p.staff)}<br>📌 ${esc(humanRef(p.customer_name,p.callback_id?'callback':'promise',p.deadline_at))}${p.source==='chat'?' · 💬 captured from chat':p.source==='staff-chat'?' · ✍️ captured from staff quick-entry':''}</div>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
         ${p.status!=='done'?`<button class="mini" onclick="completePromise('${esc(p.id)}')">✓ Mark kept</button>`:''}
         ${p.overdue&&p.status!=='done'?`<button class="mini" onclick="sendPromiseAlert('${esc(p.id)}')">📢 Manager alert</button>`:''}
@@ -1986,9 +2207,34 @@ async function showPromises(){
     if(window._newPrId){
       const el=b.querySelector(`[data-pr-id="${CSS.escape(window._newPrId)}"]`);
       if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'});
-    }else if(_activeTabName==='watch'){
-      setTimeout(focusPromiseWatch,60);
     }
+  }catch(e){b.textContent='Failed: '+e.message;}
+}
+/* Promise Watch has its OWN pane: the check controls and results
+   live here; the Promise Tracker pane is the list + capture. */
+async function showWatch(){
+  goTab('watch');const b=$('watchBody');
+  b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading Promise Watch…';
+  try{
+    const [pr,cb]=await Promise.all([
+      (await fetch('/api/promises')).json(),
+      (await fetch('/api/callbacks')).json()]);
+    if(pr.timezone)WS_TZ=pr.timezone;
+    const pc=pr.counts||{};
+    const cs=cb.stats||{};
+    b.innerHTML=`<div class="watchbar" id="promiseWatchBar" style="border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:12px;margin-bottom:12px;background:rgba(56,189,248,.06)">
+        <div style="font-weight:700;margin-bottom:4px">🤖 Promise Watch — deadline check</div>
+        <div style="color:var(--dim);font-size:12.5px;line-height:1.6;margin-bottom:10px">One check sweeps every open promise and callback: reminders for deadlines due soon, manager alerts with recovery drafts for overdue ones. Every step is written to the Alert Log.</div>
+        <button class="btn" type="button" onclick="runPromiseWatch()">▶ Run check now</button>
+      </div>
+      <div id="watchOut"></div>
+      <div class="statgrid" style="grid-template-columns:1fr 1fr">
+        <div class="stat"><b style="color:${pc.overdue?'var(--bad)':'var(--ok)'}">${pc.overdue||0}</b><span>promises overdue</span></div>
+        <div class="stat"><b style="color:${cs.overdue_now?'var(--bad)':'var(--ok)'}">${cs.overdue_now||0}</b><span>callbacks overdue</span></div>
+        <div class="stat"><b>${pc.due_soon||0}</b><span>promises due soon</span></div>
+        <div class="stat"><b>${pc.ok||0}</b><span>promises on track</span></div>
+      </div>
+      <div style="color:var(--dim);font-size:12.5px;line-height:1.6">The promises themselves live in the <b>Promise Tracker</b> tab; escalations and recovery drafts land in the <b>Alert Log</b>. Run the check and watch both update.</div>`;
   }catch(e){b.textContent='Failed: '+e.message;}
 }
 async function runPromiseWatch(){
@@ -1999,13 +2245,13 @@ async function runPromiseWatch(){
     const a=j.actions||{escalated:[],reminded:[],skipped:[]};
     const c=j.counts||{};
     const bits=[];
-    (a.escalated||[]).forEach(e=>bits.push(`🚨 Escalated <b>${esc(e.customer||'')}</b> — “${esc(e.promise||'')}” (${e.sent?'manager notified':'recovery draft logged'})`));
-    (a.reminded||[]).forEach(r=>bits.push(`⏳ Reminder logged for <b>${esc(r.customer||'')}</b> — “${esc(r.promise||'')}”`));
+    (a.escalated||[]).forEach(e=>bits.push(`🚨 Escalated <b>${esc(e.customer||'')}</b> — “${esc(cleanPromiseText(e.promise||''))}” (${e.sent?'manager notified':'recovery draft logged'})`));
+    (a.reminded||[]).forEach(r=>bits.push(`⏳ Reminder logged for <b>${esc(r.customer||'')}</b> — “${esc(cleanPromiseText(r.promise||''))}”`));
     const html=`<div class="alertbox ok" style="margin-bottom:10px">🤖 <b>Promise Watch complete</b><br>
       🚨 Escalated <b>${a.escalated.length}</b> overdue promise${a.escalated.length===1?'':'s'} · ⏳ reminded <b>${a.reminded.length}</b> due-soon · ⏭️ skipped ${a.skipped.length} (already logged)<br>
       <span style="color:var(--dim)">Open now: ${c.overdue||0} promises overdue · ${c.due_soon||0} due soon · ${c.ok||0} on track · ${c.done||0} kept.</span>`+
       (bits.length?`<br><br>${bits.join('<br>')}`:'')+`</div>`;
-    await showPromises();refreshBadges();refreshAlerts();
+    refreshBadges();refreshAlerts();
     slot=$('watchOut');if(slot)slot.innerHTML=html;
     toast('Promise Watch done — escalations + reminders logged.');
   }catch(e){
@@ -2013,10 +2259,13 @@ async function runPromiseWatch(){
   }
 }
 async function addPromise(){
-  const body={customer_name:$('prName').value.trim(),customer_phone:$('prPhone').value.trim()||'+16145550100',
-    promise:$('prText').value.trim()||'Follow up with customer',
+  if(!validateForm([['prName','customer name'],['prPhone','customer phone'],
+      ['prText','promise text'],['prWhen','deadline date & time']],'prConfirm'))return;
+  const body={customer_name:$('prName').value.trim(),customer_phone:$('prPhone').value.trim(),
+    promise:$('prText').value.trim(),
     deadline_local:$('prWhen').value||''};
   const j=await (await fetch('/api/promises',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  if(!j.ok){const s=$('prConfirm');if(s)s.innerHTML=`<div class="formerr">⚠️ ${esc(j.error||'Could not log the promise.')}</div>`;return;}
   window._newPrId=j.id||null;
   await showPromises();refreshBadges();
   const slot=$('prConfirm');
@@ -2066,7 +2315,7 @@ async function showService(){
         const owner=v.owner_name?` · 👤 ${esc(v.owner_name)}`:'';
         return `<div class="cbrow${v.urgency==='overdue'?' overdue':''}">
           <div class="rowhead"><b>${esc(v.year)} ${esc(v.make)} ${esc(v.model)}</b> ${badge}</div>
-          <div class="sub">${esc(v.stock_no)}${owner}${v.last_service_date?' · last service '+fmtDate(v.last_service_date):''}</div>
+          <div class="sub">stock #${esc(v.stock_no)}${owner}${v.last_service_date?' · last service '+fmtDate(v.last_service_date):''}</div>
         </div>`;
       }).join('')
       :'<div class="sub" style="color:var(--ok)">✅ No vehicles overdue for service.</div>';
@@ -2076,7 +2325,7 @@ async function showService(){
       const idx=stages.indexOf(t.stage||'received');
       const bar=stages.map((s,i)=>`<div class="stage${i<=idx?' hit':''}">${STAGE_LABEL[s]||s}</div>`).join('');
       return `<div class="cbrow">
-        <div class="rowhead"><b>${esc(t.id)}</b>
+        <div class="rowhead"><b>Service ticket — ${esc(t.customer_name||'customer')}</b>
           <span class="badge ${t.stage==='ready'?'done':t.priority==='high'?'overdue':'due'}">${esc(STAGE_LABEL[t.stage]||t.stage)}</span></div>
         <div class="sub">👤 ${esc(t.customer_name)} · ${esc(t.issue)}</div>
         <div class="stages">${bar}</div>
@@ -2094,7 +2343,7 @@ async function advanceTicket(id){
     if(!j.ok)throw new Error(j.error||'advance failed');
     const slot=$('wa-'+CSS.escape(id));
     if(slot)slot.innerHTML=`<div class="wamsg">📲 <b>WhatsApp-style update sent to customer:</b>\n${esc(j.customer_message)}</div>`;
-    toast('Ticket '+id+' → '+j.stage+'. Customer notified.');
+    toast('Service ticket → '+(STAGE_LABEL[j.stage]||j.stage)+'. Customer notified.');
     setTimeout(showService,1800);
   }catch(e){toast('Advance failed: '+e.message);}
 }
@@ -2324,7 +2573,8 @@ async function bookTestDrive(){
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json();
     if(!r.ok)throw new Error(j.error||'booking failed');
-    box.innerHTML=`<div class="alertbox ok">✅ <b>Booked!</b> Confirmation <b>${esc(j.id)}</b> — ${esc(body.date)} at ${esc(body.time_slot)}. See you then!</div>`;
+    const vehLabel=($('tdVehicle').selectedOptions[0]||{}).textContent||'';
+    box.innerHTML=`<div class="alertbox ok">✅ <b>Booked!</b> ${esc(name)} — test drive on ${esc(body.date)} at ${esc(body.time_slot)}${vehLabel?` · ${esc(vehLabel.split('·')[0].trim())}`:''}. See you then!</div>`;
     loadBookings();
   }catch(e){box.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;}
 }
@@ -2334,9 +2584,9 @@ async function loadBookings(){
     const j=await (await fetch('/api/testdrive/list')).json();
     const rows=j.bookings||[];
     box.innerHTML=rows.length?rows.map(t=>`
-      <div class="cbrow"><div class="rowhead"><b>${esc(t.id)}</b>
+      <div class="cbrow"><div class="rowhead"><b>Test drive — ${esc(t.customer_name||'customer')}</b>
         <span class="badge due">${esc(t.date)} · ${esc(t.time_slot)}</span></div>
-        <div class="sub">🚗 ${esc(t.year||'')} ${esc(t.make||'')} ${esc(t.model||'')} (${esc(t.stock_no)})<br>👤 ${esc(t.customer_name)} · ${esc(t.customer_phone)}</div>
+        <div class="sub">🚗 ${esc(t.year||'')} ${esc(t.make||'')} ${esc(t.model||'')} · stock #${esc(t.stock_no)}<br>👤 ${esc(t.customer_name)} · ${esc(t.customer_phone)}</div>
       </div>`).join(''):'<div style="color:var(--dim)">No bookings yet.</div>';
   }catch(e){box.textContent='Failed: '+e.message;}
 }
@@ -2406,10 +2656,10 @@ async function showMemory(phone){
       <div class="kv"><span>Viewed</span><b style="text-align:right">${vlist(j.vehicles.viewed||[])}</b></div>
       <div class="kv"><span>Owns</span><b style="text-align:right">${vlist(j.vehicles.owns||[])}</b></div>
       <div class="memsec">🎫 Tickets & 💬 conversations</div>
-      ${(j.tickets||[]).map(t=>`<div class="sub">🎫 ${esc(t.id)}: ${esc(t.issue)} <i>(${esc(t.status)})</i></div>`).join('')||'<div class="sub">No tickets.</div>'}
+      ${(j.tickets||[]).map(t=>`<div class="sub">🎫 Service ticket: ${esc(t.issue)} <i>(${esc(STAGE_LABEL[t.stage]||t.status||'open')})</i></div>`).join('')||'<div class="sub">No tickets.</div>'}
       ${(j.conversations||[]).map(x=>`<div class="sub">💬 ${esc(x.summary)} <i>(${esc(convoLabel(x.intent))})</i></div>`).join('')||'<div class="sub">No conversations yet.</div>'}
       <div class="memsec">⏳ Pending commitments</div>
-      ${(j.pending_promises||[]).map(p=>`<div class="sub">🤝 “${esc(p.promise)}” — ${esc(p.staff)} · due ${fmtWhen(p.deadline_at)}</div>`).join('')||''}
+      ${(j.pending_promises||[]).map(p=>`<div class="sub">🤝 “${esc(cleanPromiseText(p.promise))}” — ${esc(p.staff)} · due ${fmtWhen(p.deadline_at)}</div>`).join('')||''}
       ${(j.pending_callbacks||[]).map(x=>`<div class="sub">📞 ${esc(x.topic)} — ${esc(x.staff)} · due ${fmtWhen(x.promised_at)}</div>`).join('')||''}
       ${(!j.pending_promises?.length&&!j.pending_callbacks?.length)?'<div class="sub">None pending.</div>':''}
       <div class="memsec">🔮 What they seem to like</div>
@@ -2532,8 +2782,8 @@ async function saasInit(){
     if (ws.timezone) WS_TZ = ws.timezone;
     if (badge) badge.textContent = (ws.name || 'My workspace') +
       (ws.plan === 'trial' ? ' · Free trial — ' + (ws.trial_days_left != null ? ws.trial_days_left : 0) + ' days left' : '');
-    document.getElementById('btnLogin').style.display = 'none';
-    document.getElementById('btnSignup').style.display = 'none';
+    var nl = document.getElementById('navLogin'); if (nl) nl.style.display = 'none';
+    var ns = document.getElementById('navSignup'); if (ns) ns.style.display = 'none';
     document.getElementById('btnLogout').style.display = '';
     var dn = document.getElementById('demoNotice'); if (dn) dn.style.display = 'none';
     var w = await (await fetch('/api/workspace')).json();
@@ -2631,9 +2881,23 @@ function mktExplore(){
   if (d) d.scrollIntoView({behavior: 'smooth'});
 }
 function mktShow(){
+  /* "What is this?" must visibly answer: bring the hero back, scroll
+     to it, and pulse the one-line product explanation so the eye
+     lands on it. Works even when the hero was hidden for a logged-in
+     or returning visitor. */
   try { localStorage.removeItem('db_mkt_hide'); } catch(e) {}
   var h = document.getElementById('mktHero');
-  if (h) { h.style.display = ''; h.scrollIntoView({behavior: 'smooth'}); }
+  if (!h) return;
+  h.style.display = '';
+  h.scrollIntoView({behavior:'smooth', block:'start'});
+  var line = h.querySelector('.hero-oneliner');
+  if (line) {
+    line.classList.remove('hl-pulse');
+    void line.offsetWidth; /* restart the pulse */
+    line.classList.add('hl-pulse');
+    setTimeout(function(){ line.classList.remove('hl-pulse'); }, 2600);
+  }
+  toast('Dealership Brain in one line — highlighted at the top. The live demo is right below it.');
 }
 document.addEventListener('DOMContentLoaded', function(){
   try {

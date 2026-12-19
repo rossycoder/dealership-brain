@@ -316,13 +316,30 @@ def workspace_info():
 def create_callback(body: CallbackIn):
     import time
     graph = _need_graph()
+    # No nameless entries: a callback needs a customer name, a phone
+    # and a topic. The page shows the same rule inline; this is the
+    # server-side backstop so no client can create an empty record.
+    missing = []
+    if not body.customer_name.strip():
+        missing.append("customer name")
+    if not body.customer_phone.strip():
+        missing.append("customer phone")
+    if not body.topic.strip():
+        missing.append("callback topic")
+    if body.promised_local.strip() and \
+            timeutil.parse_local(body.promised_local, _ws_tz()) is None:
+        missing.append("a valid callback time")
+    if missing:
+        return JSONResponse(
+            {"ok": False, "missing": missing,
+             "error": "Missing: " + ", ".join(missing)}, status_code=400)
     local_dt = timeutil.parse_local(body.promised_local, _ws_tz())
     if local_dt is not None:
         promised_at = timeutil.to_ms(local_dt)
     else:
         promised_at = int(time.time() * 1000 + body.promised_in_hours * 3600 * 1000)
     cb_id, created = G.add_callback_ex(graph, body.customer_phone.strip(),
-                                       body.customer_name.strip() or body.customer_phone.strip(),
+                                       body.customer_name.strip(),
                                        body.staff.strip(), body.topic.strip(), promised_at)
     resp = {"ok": True, "id": cb_id, "duplicate": not created,
             "promised_at_local": timeutil.fmt_ms(promised_at, _ws_tz()),
@@ -374,6 +391,24 @@ def get_callback_stats():
 def create_promise(body: PromiseIn):
     import time
     graph = _need_graph()
+    # No nameless entries: a promise needs a customer name, a phone,
+    # the promise text and a deadline. The page shows the same rule
+    # inline; this is the server-side backstop.
+    missing = []
+    if not body.customer_name.strip():
+        missing.append("customer name")
+    if not body.customer_phone.strip():
+        missing.append("customer phone")
+    if not body.promise.strip():
+        missing.append("promise text")
+    if not body.deadline_local.strip():
+        missing.append("deadline")
+    elif timeutil.parse_local(body.deadline_local, _ws_tz()) is None:
+        missing.append("a valid deadline")
+    if missing:
+        return JSONResponse(
+            {"ok": False, "missing": missing,
+             "error": "Missing: " + ", ".join(missing)}, status_code=400)
     # Time-of-day deadlines: 'deadline_local' is read in the workspace
     # timezone; 'deadline_in_days' stays as the simple fallback.
     local_dt = timeutil.parse_local(body.deadline_local, _ws_tz())
@@ -382,7 +417,7 @@ def create_promise(body: PromiseIn):
     else:
         deadline_at = int(time.time() * 1000 + body.deadline_in_days * 24 * 3600 * 1000)
     pr_id, created = G.add_promise_ex(graph, body.customer_phone.strip(),
-                                      body.customer_name.strip() or body.customer_phone.strip(),
+                                      body.customer_name.strip(),
                                       body.staff.strip(), body.promise.strip(), deadline_at,
                                       source="staff")
     resp = {"ok": True, "id": pr_id, "duplicate": not created,

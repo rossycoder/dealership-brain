@@ -165,8 +165,8 @@ def _parse_slot_pick(message: str, slots: list[str]) -> str | None:
             h += 12
         elif mer == "am" and h == 12:
             h = 0
-        elif not mer and m.group(2) is None and 1 <= h <= 7:
-            h += 12  # bare 'at 1' / 'at 4' reads as PM, like callback times
+        elif not mer and m.group(2) is None and 1 <= h <= 6:
+            h += 12  # bare 'at 1' / 'at 4' reads as PM, like callback times (7-11 stay AM)
         if (h, mi) in by_key:
             return by_key[(h, mi)]
     if re.search(r"\b(first|earliest)\b", t):
@@ -226,15 +226,13 @@ def _complete_testdrive_booking(graph, phone, name, pending, slot, vehicle,
         _PENDING_TESTDRIVE.pop(phone, None)
         if lang == "ur":
             suffix = (f"\n\nHo gaya! Aap ki test drive book ho gayi hai: "
-                      f"{label}, {pending['date_label']} ko {slot} {zone} "
-                      f"(booking {res['id']}). Hum gari tayyar rakhenge — "
-                      f"milte hain!")
+                      f"{label}, {pending['date_label']} ko {slot} {zone}. "
+                      f"Hum gari tayyar rakhenge — milte hain!")
         else:
             suffix = (f"\n\nBooked! Your test drive is confirmed: {label} on "
-                      f"{pending['date_label']} at {slot} {zone} "
-                      f"(booking {res['id']}). We'll have it ready for you — "
-                      f"see you then!")
-        return suffix, (f"booked test drive {res['id']}: {label} on "
+                      f"{pending['date_label']} at {slot} {zone}. "
+                      f"We'll have it ready for you — see you then!")
+        return suffix, (f"booked test drive: {label} on "
                         f"{pending['date']} at {slot}"), True
     remaining = [s for s in pending["slots"] if s != slot]
     pending["slots"] = remaining
@@ -391,18 +389,18 @@ def service_agent(graph, phone: str, name: str, message: str, customer: dict | N
     reply, provider = llm.draft_reply("service", context, lang)
     actions = []
     if open_high:
-        actions.append(f"ESCALATED ticket {open_high[0]['id']} to service manager (high-priority open)")
+        actions.append("ESCALATED the open service ticket to the service manager (high-priority open)")
         if lang == "ur":
-            reply += f"\n\nMene aapki open ticket {open_high[0]['id']} ko service manager ke paas urgent mark kar diya hai."
+            reply += "\n\nMene aapki open service ticket ko service manager ke paas urgent mark kar diya hai."
         else:
-            reply += f"\n\nI've also flagged your open ticket {open_high[0]['id']} as urgent with our service manager."
+            reply += "\n\nI've also flagged your open service ticket as urgent with our service manager."
     elif "book" in message.lower() or "appointment" in message.lower():
         tid = G.create_ticket(graph, phone, message[:120], priority="normal")
-        actions.append(f"created service ticket {tid}")
+        actions.append("created a service ticket")
         if lang == "ur":
-            reply += f"\n\nMene aapke liye service ticket {tid} bana di hai."
+            reply += "\n\nMene aapke liye service ticket bana di hai — hamari team jald rabta karegi."
         else:
-            reply += f"\n\nI've created service ticket {tid} for you."
+            reply += "\n\nI've created a service ticket for you — our team will follow up shortly."
     return AgentResult(agent="service", reply=reply, provider=provider,
                        context_used={"past_tickets": len(history["tickets"])},
                        actions=actions)
@@ -500,10 +498,12 @@ _WEEKDAY_IDX = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
 def _parse_clock_time(text: str):
     """(hour, minute) from 'at 3pm', 'at 3:30 pm', 'at 15:00', else None.
 
-    A bare hour after 'at' with no am/pm reads as PM for 1-11 (dealership
-    callbacks happen in business/evening hours); 12 = noon. An hour WITH
-    minutes ('at 15:00') is read as 24h. Predictable on purpose — the
-    confirmation reply echoes exactly what was parsed.
+    Bare-hour defaults (what a dealer means): 7-11 -> AM ("tomorrow
+    at 10" is 10 AM), 12 -> noon, 1-6 -> PM ("at 3" stays 3 PM).
+    Explicit am/pm always wins; "morning" forces AM, "afternoon" /
+    "evening" force PM; hours above 12 read as 24h ("at 15:00").
+    Predictable on purpose — the confirmation reply echoes exactly
+    what was parsed.
     """
     m = _re.search(r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", text, _re.I)
     if m:
@@ -532,11 +532,18 @@ def _parse_clock_time(text: str):
         hour = 0 if hour == 12 else hour
     elif mer == "pm":
         hour = 12 if hour == 12 else hour + 12
-    elif not has_minutes and 1 <= hour <= 12:
-        if "morning" in text.lower():
+    elif 1 <= hour <= 12:
+        low = text.lower()
+        if "morning" in low:
             hour = 0 if hour == 12 else hour  # 'tomorrow morning at 9' -> 9 AM
+        elif "afternoon" in low or "evening" in low or "tonight" in low:
+            hour = 12 if hour == 12 else hour + 12
+        elif 7 <= hour <= 11:
+            pass  # bare 'tomorrow at 10' -> 10 AM
+        elif hour == 12:
+            hour = 12  # bare 'at 12' -> noon
         else:
-            hour = 12 if hour == 12 else hour + 12  # bare 'at 5' -> 5 PM
+            hour += 12  # bare 'at 3' -> 3 PM (1-6)
     if hour > 23 or minute > 59:
         return None
     return hour, minute
@@ -849,9 +856,10 @@ def handle_message(graph, phone: str, name: str, message: str,
         # the same time-of-day deadline, so Promise Watch can guard it.
         # The duplicate guard returns the existing records when the same
         # callback is asked for twice, so the ids below stay the originals.
+        # Human wording only — raw record ids never reach the customer
+        # chat or the dealer-facing tracker rows.
         promise_text = (f"Call back {display_name}"
-                        + (f" about {topic}" if topic else "")
-                        + f" ({cb_id})")
+                        + (f" about {topic}" if topic else ""))
         pr_id, pr_created = G.add_promise_ex(
             graph, phone, display_name, _CALLBACK_STAFF,
             promise_text, promised_ms, source="chat", callback_id=cb_id)
@@ -865,15 +873,15 @@ def handle_message(graph, phone: str, name: str, message: str,
                         f"karenge" if roll_note else
                         f"hum aap ko {when_label} call back karenge")
                      + (f" — {topic} ke baray me" if topic else "")
-                     + f". Aap ki callback request note ho gayi hai ({cb_id}) "
-                     + f"aur Promise tracker me bhi darj hai ({pr_id}).")
+                     + ". Aap ki callback request note ho gayi hai "
+                     + "aur Promise tracker me bhi darj hai.")
         else:
             reply = (f"Confirmed, {display_name}! "
                      + (f"{roll_note}, so I've booked {when_label}"
                         if roll_note else f"We'll call you back {when_label}")
                      + (f" about {topic}" if topic else "")
-                     + f". Your callback is logged ({cb_id}) and tracked as "
-                     + f"a promise ({pr_id}) due {when_label}.")
+                     + ". Your callback is logged and tracked as "
+                     + f"a promise due {when_label}.")
         G.record_conversation(graph, phone, display_name,
                               summary=message[:140], intent="callback")
         return {
@@ -890,10 +898,10 @@ def handle_message(graph, phone: str, name: str, message: str,
                              "rolled_from": (rolled_from.isoformat()
                                              if rolled_from else None),
                              "timezone": str(tz)},
-            "actions_taken": ([f"callback {cb_id} already tracked — no duplicate created"]
+            "actions_taken": (["callback already tracked — no duplicate created"]
                               if duplicate else
-                              [f"created callback {cb_id} due {when_label}",
-                               f"tracked as promise {pr_id} in the Promise tracker"])
+                              [f"created callback due {when_label}",
+                               "tracked as a promise in the Promise tracker"])
                              + ([f"requested time had passed — explained the "
                                  f"roll to {when_label}"] if roll_note else []),
             "returning_customer": returning,

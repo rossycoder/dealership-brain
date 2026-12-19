@@ -111,7 +111,12 @@ def _sync_demo_graph():
         return
     rts = int(rec.get("ts") or 0)
     rgen = int(rec.get("gen") or 0)
-    if rgen > _demo_gen or rts > _demo_snap_ts:
+    # Generation dominates: NEVER adopt a lower generation, even with a
+    # newer timestamp. A stale instance whose persist raced a reset
+    # writes pre-reset data with a fresh ts; adopting it by ts alone
+    # resurrected wiped entries after a successful reset. Within the
+    # same generation, the newer timestamp wins (normal captures).
+    if rgen > _demo_gen or (rgen == _demo_gen and rts > _demo_snap_ts):
         _get_memory_graph().restore(rec["graph"])
         _demo_snap_ts = rts
         _demo_gen = rgen
@@ -157,6 +162,20 @@ def persist_demo_graph(new_generation=False):
               {"ts": ts, "gen": _demo_gen, "tz": _demo_tz_override,
                "graph": _memory_graph.snapshot()})
         _demo_snap_ts = ts
+        if new_generation:
+            # Confirm the reset generation actually stuck. A stale
+            # instance's persist can race ours (read-check-write has
+            # no CAS) and regress the stored generation; if that
+            # happened, rewrite ours so the reset is final.
+            for _ in range(3):
+                chk = s.get("TenantGraph", "slug", "demo")
+                if int((chk or {}).get("gen") or 0) >= _demo_gen:
+                    break
+                ts = int(_t.time() * 1000)
+                s.put("TenantGraph", "slug", "demo",
+                      {"ts": ts, "gen": _demo_gen, "tz": _demo_tz_override,
+                       "graph": _memory_graph.snapshot()})
+                _demo_snap_ts = ts
     except Exception:
         pass
 
@@ -546,12 +565,12 @@ TICKET_STAGES = ["received", "diagnosing", "parts_ordered",
                  "in_progress", "quality_check", "ready"]
 
 STAGE_MESSAGES = {
-    "received": "Hi {name}, we've received your car for: {issue}. Ticket {id}. We'll keep you posted at every step. — Velocity Motors",
-    "diagnosing": "Hi {name}, our technicians are now diagnosing your car (Ticket {id}). We'll update you once we know more. — Velocity Motors",
-    "parts_ordered": "Hi {name}, we've ordered the parts needed for your car (Ticket {id}). We'll notify you when they arrive. — Velocity Motors",
-    "in_progress": "Hi {name}, repair work on your car has started (Ticket {id}). Our team is on it. — Velocity Motors",
-    "quality_check": "Hi {name}, your car (Ticket {id}) is in final quality check. Almost ready! — Velocity Motors",
-    "ready": "Hi {name}, great news! Your car is ready for pickup (Ticket {id}). Please visit us at your convenience. — Velocity Motors",
+    "received": "Hi {name}, we've received your car for: {issue}. We'll keep you posted at every step. — Velocity Motors",
+    "diagnosing": "Hi {name}, our technicians are now diagnosing your car. We'll update you once we know more. — Velocity Motors",
+    "parts_ordered": "Hi {name}, we've ordered the parts needed for your car. We'll notify you when they arrive. — Velocity Motors",
+    "in_progress": "Hi {name}, repair work on your car has started. Our team is on it. — Velocity Motors",
+    "quality_check": "Hi {name}, your car is in final quality check. Almost ready! — Velocity Motors",
+    "ready": "Hi {name}, great news! Your car is ready for pickup. Please visit us at your convenience. — Velocity Motors",
 }
 
 
@@ -734,6 +753,17 @@ def complete_callback(graph, cb_id):
     return {"id": res.result_set[0][0], "done_on_time": res.result_set[0][1]}
 
 
+def ontime_pct(on_time, done_total, overdue_open):
+    """THE on-time rate, one definition everywhere (Callback SLA,
+    Promise Tracker, Pilot Report, leaderboard): kept on time divided
+    by everything that came due — kept (on time + late) plus still-open
+    overdue items, which are by definition not on time. Every surface
+    that shows a percentage calls this with its own scope's counts, so
+    two surfaces can only differ when their labeled scopes differ."""
+    denom = int(done_total or 0) + int(overdue_open or 0)
+    return round(100 * int(on_time or 0) / denom, 1) if denom else 100.0
+
+
 def callback_stats_from(cbs):
     """Stats computed from ONE already-fetched callback list, so the count
     a surface shows always matches the rows in that same payload (the
@@ -743,11 +773,8 @@ def callback_stats_from(cbs):
     done = [c for c in cbs if c["status"] == "done"]
     on_time = [c for c in done if c.get("done_on_time")]
     overdue_now = [c for c in cbs if c.get("overdue")]
-    # Denominator = done + overdue pending: an overdue pending callback is
-    # by definition NOT on time, so it must lower compliance (diagnosis 4a).
-    denom = len(done) + len(overdue_now)
     return {"total": total, "done": len(done), "on_time": len(on_time),
-            "compliance_pct": round(100 * len(on_time) / denom, 1) if denom else 100.0,
+            "compliance_pct": ontime_pct(len(on_time), len(done), len(overdue_now)),
             "overdue_now": len(overdue_now)}
 
 
@@ -762,16 +789,22 @@ def promise_counts_from(promises):
     """Overdue/due-soon/ok/done counts from ONE already-fetched promise
     list — the single source every surface (badges, tracker, sweep
     summary) reads, so the overdue number can never disagree."""
-    counts = {"overdue": 0, "due_soon": 0, "ok": 0, "done": 0}
+    counts = {"overdue": 0, "due_soon": 0, "ok": 0, "done": 0,
+              "done_on_time": 0}
     for p in promises:
         if p.get("status") == "done":
             counts["done"] += 1
+            if p.get("done_on_time"):
+                counts["done_on_time"] += 1
         elif p.get("overdue"):
             counts["overdue"] += 1
         elif (p.get("due_in_ms") or 0) <= PROMISE_DUE_SOON_MS:
             counts["due_soon"] += 1
         else:
             counts["ok"] += 1
+    # Same single-source rate as every other surface (promises scope).
+    counts["compliance_pct"] = ontime_pct(counts["done_on_time"],
+                                          counts["done"], counts["overdue"])
     return counts
 
 
@@ -1055,21 +1088,26 @@ def staff_leaderboard(graph):
     now = int(_t.time() * 1000)
     res = graph.query("MATCH (s:Staff) RETURN s.name, s.role")
     staff = {r[0]: {"name": r[0], "role": r[1], "cb_total": 0, "cb_done": 0,
-                    "cb_on_time": 0, "pr_total": 0, "pr_kept": 0, "pr_overdue": 0}
+                    "cb_on_time": 0, "cb_overdue": 0, "pr_total": 0,
+                    "pr_kept": 0, "pr_overdue": 0}
              for r in res.result_set}
     res = graph.query("MATCH (c:Callback) RETURN c.staff, c.status, c.done_on_time, c.promised_at")
     for r in res.result_set:
         s = staff.setdefault(r[0], {"name": r[0], "role": "", "cb_total": 0, "cb_done": 0,
-                                    "cb_on_time": 0, "pr_total": 0, "pr_kept": 0, "pr_overdue": 0})
+                                    "cb_on_time": 0, "cb_overdue": 0, "pr_total": 0,
+                                    "pr_kept": 0, "pr_overdue": 0})
         s["cb_total"] += 1
         if r[1] == "done":
             s["cb_done"] += 1
             if r[2]:
                 s["cb_on_time"] += 1
+        elif (r[3] or 0) < now:
+            s["cb_overdue"] += 1
     res = graph.query("MATCH (p:Promise) RETURN p.staff, p.status, p.deadline_at")
     for r in res.result_set:
         s = staff.setdefault(r[0], {"name": r[0], "role": "", "cb_total": 0, "cb_done": 0,
-                                    "cb_on_time": 0, "pr_total": 0, "pr_kept": 0, "pr_overdue": 0})
+                                    "cb_on_time": 0, "cb_overdue": 0, "pr_total": 0,
+                                    "pr_kept": 0, "pr_overdue": 0})
         s["pr_total"] += 1
         if r[1] == "done":
             s["pr_kept"] += 1
@@ -1078,7 +1116,9 @@ def staff_leaderboard(graph):
     board = list(staff.values())
     for s in board:
         s["score"] = s["cb_on_time"] * 10 + s["pr_kept"] * 10 + s["cb_done"] * 2
-        s["cb_compliance"] = round(100 * s["cb_on_time"] / s["cb_done"], 1) if s["cb_done"] else 100.0
+        # Same on-time definition as every other surface.
+        s["cb_compliance"] = ontime_pct(s["cb_on_time"], s["cb_done"],
+                                        s.get("cb_overdue", 0))
     board.sort(key=lambda s: s["score"], reverse=True)
     return {"leaderboard": board}
 
@@ -1603,8 +1643,13 @@ def pilot_report(graph, tz=None):
     kept_on_time = len(cb_on) + len(pr_on)
     kept_late = len(cb_late) + len(pr_late)
     missed_open = len(cb_missed) + len(pr_missed)
-    denom = kept_on_time + kept_late + missed_open
-    compliance = round(100 * kept_on_time / denom, 1) if denom else 100.0
+    # One definition (ontime_pct) for every scope: the callbacks rate
+    # here is exactly the Callback SLA number, the promises rate is
+    # exactly the Promise Tracker number, and the combined rate is
+    # their sum — no surface can contradict another.
+    compliance = ontime_pct(kept_on_time, kept_on_time + kept_late, missed_open)
+    cb_pct = ontime_pct(len(cb_on), len(cb_done), len(cb_missed))
+    pr_pct = ontime_pct(len(pr_on), len(pr_done), len(pr_missed))
 
     escalations = [a for a in alerts
                    if a.get("event") in ("promise_overdue", "callback_overdue")]
@@ -1652,7 +1697,7 @@ def pilot_report(graph, tz=None):
         # has escalated them yet — say so instead of implying all is well.
         saved.append("No escalations have been raised yet because the "
                      "Promise Watch check has not run on these overdue "
-                     "items — run it from the Promise Tracker and they "
+                     "items — run it from Promise Watch and they "
                      "will reach the manager with recovery drafts.")
 
     return {
@@ -1678,10 +1723,15 @@ def pilot_report(graph, tz=None):
         "by_source": by_source,
         "callbacks": {"total": len(cbs), "done": len(cb_done),
                       "on_time": len(cb_on), "late": len(cb_late),
-                      "missed_open": len(cb_missed)},
+                      "missed_open": len(cb_missed),
+                      "compliance_pct": cb_pct,
+                      "due_total": len(cb_done) + len(cb_missed)},
         "promises": {"total": len(prs), "done": len(pr_done),
                      "on_time": len(pr_on), "late": len(pr_late),
-                     "missed_open": len(pr_missed)},
+                     "missed_open": len(pr_missed),
+                     "compliance_pct": pr_pct,
+                     "due_total": len(pr_done) + len(pr_missed)},
+        "due_total": kept_on_time + kept_late + missed_open,
         "saved_summary": saved,
         "note": ("Every number on this report is counted from this "
                  "workspace's own records. No revenue estimate is shown — "
