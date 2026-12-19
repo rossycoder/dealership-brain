@@ -147,7 +147,54 @@ class MemoryGraph:
 
     # -- callbacks / promises / ticket stages (new features) ------------------
 
+    def _open_duplicate(self, label, phone, name, text, deadline):
+        """Existing OPEN record identical to the one about to be added
+        (same customer, same wording, same deadline) — mirrors the
+        duplicate guard in app/graph.py so direct calls dedupe too."""
+        import re as _re
+
+        def norm(t):
+            t = _re.sub(r"\(\s*(cb|pr)-[0-9a-z\-]+\s*\)", " ", str(t or "").lower())
+            return " ".join(_re.sub(r"[^a-z0-9]+", " ", t).split())
+
+        def ckey(p, n):
+            p = str(p or "").strip()
+            return ("p:" + "".join(ch for ch in p if ch.isdigit() or ch == "+")) if p \
+                else "n:" + norm(n)
+
+        text_key = "topic" if label == "Callback" else "promise"
+        due_key = "promised_at" if label == "Callback" else "deadline_at"
+        generic_topics = {"", "callback requested in chat",
+                          "callback promised by staff", "callback",
+                          "callback request", "call back", "follow up call",
+                          "followup call"}
+        now = int(time.time() * 1000)
+        for _, n in self._find(label):
+            p = n["props"]
+            if p.get("status") == "done":
+                continue
+            if ckey(p.get("customer_phone"), p.get("customer_name")) != ckey(phone, name):
+                continue
+            if label == "Callback":
+                # A generic topic ("call me back at 3") matches a
+                # specific one ("…about the SUV") for the same
+                # customer + deadline; two specific topics never do.
+                if not (norm(p.get(text_key)) == norm(text)
+                        or norm(p.get(text_key)) in generic_topics
+                        or norm(text) in generic_topics):
+                    continue
+            elif norm(p.get(text_key)) != norm(text):
+                continue
+            due = int(p.get(due_key) or 0)
+            if abs(due - int(deadline or 0)) < 3600 * 1000 or (due <= now and int(deadline or 0) <= now):
+                return p.get("id")
+        return None
+
     def add_callback(self, customer_phone, customer_name, staff, topic, promised_at):
+        dup = self._open_duplicate("Callback", customer_phone, customer_name,
+                                   topic, promised_at)
+        if dup:
+            return dup
         cb_id = f"CB-{int(time.time() * 1000)}"
         self._add_node("Callback", {"id": cb_id, "customer_phone": customer_phone,
                                     "customer_name": customer_name, "staff": staff,
@@ -197,6 +244,16 @@ class MemoryGraph:
 
     def add_promise(self, customer_phone, customer_name, staff, promise, deadline_at,
                     source=None, callback_id=None):
+        if callback_id:
+            # One tracked promise per callback, even if a repeat ask
+            # reworded it ("…about the SUV").
+            for _, n in self._find("Promise", callback_id=callback_id):
+                if n["props"].get("status") != "done":
+                    return n["props"].get("id")
+        dup = self._open_duplicate("Promise", customer_phone, customer_name,
+                                   promise, deadline_at)
+        if dup:
+            return dup
         pr_id = f"PR-{int(time.time() * 1000)}"
         self._add_node("Promise", {"id": pr_id, "customer_phone": customer_phone,
                                    "customer_name": customer_name, "staff": staff,

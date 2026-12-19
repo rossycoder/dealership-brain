@@ -24,10 +24,12 @@ def seed():
         graph._rels.clear()
         graph._next_id = 1
         graph._seed()
-        # Persist the fresh seed so other instances reset too — an
-        # explicit Reset is the ONLY path that clears demo captures.
+        # Persist the fresh seed as a NEW generation so every other
+        # instance adopts it (and clears its demo timezone override) —
+        # an explicit Reset is the ONLY path that clears demo captures,
+        # and a stale instance can never resurrect pre-reset data.
         from app.graph import persist_demo_graph
-        persist_demo_graph()
+        persist_demo_graph(new_generation=True)
         print("Seeded (FICTIONAL demo data, memory mode):")
         for label, c in sorted(graph.stats().items()):
             print(f"  {label}: {c}")

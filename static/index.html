@@ -1468,11 +1468,41 @@ async function showStats(){
 }
 async function reseed(){
   if(!confirm('Reset ALL demo data? This wipes the shared demo data (callbacks, promises, tickets too).'))return;
-  try{await fetch('/api/seed',{method:'POST'});
+  const active=_activeTabName||'promises';
+  try{
+    /* Reset, then VERIFY the fresh seed actually landed: no
+       visitor-created CB-/PR- records, an empty Alert Log, and the
+       timezone back to America/New_York. One retry if a stale
+       serverless instance answered the first attempt. */
+    let clean=false;
+    for(let attempt=0;attempt<2&&!clean;attempt++){
+      const r=await (await fetch('/api/seed',{method:'POST'})).json();
+      if(!r.ok)throw new Error(r.error||'reset failed');
+      const [pr,cb,al,st]=await Promise.all([
+        (await fetch('/api/promises')).json(),
+        (await fetch('/api/callbacks')).json(),
+        (await fetch('/api/alerts?limit=5')).json(),
+        (await fetch('/api/status')).json()]);
+      const userMade=rows=>(rows||[]).some(x=>/^(CB|PR)-\d{10,}$/.test(x.id||''));
+      clean=!userMade(pr.promises)&&!userMade(cb.callbacks)
+        &&(al.alerts||[]).length===0&&st.timezone==='America/New_York';
+      if(st.timezone)WS_TZ=st.timezone;
+    }
+    /* Clear every piece of per-visitor UI state and re-render all
+       panes from the fresh seed — a reset that only refreshed the
+       badges left stale rows on screen in this same browser. */
+    window._newCbId=null;window._newPrId=null;_staffCtx=null;_capPreview=null;
+    _tabReady.clear();
     chat.innerHTML='';
     addMsg('bot','System','Demo data has been reset to the fictional “Velocity Motors” dataset.',[{t:'reset',c:'v'}]);
-    toast('Demo data reset.');
+    if(traceEl)traceEl.textContent='A plain-English summary of what the assistant did appears here after your first message.';
+    updateTzHeader();
+    await showPromises();await showCallbacks();await showAlerts();await showPilotReport();
+    const activeEl=document.querySelector(`.tab[data-tab="${active}"]`);
+    if(activeEl)tab(active,activeEl);
     refreshBadges();
+    toast(clean?'Demo data reset — fresh Velocity Motors seed restored.'
+               :'Reset sent, but earlier entries are still visible — please click Reset once more.');
   }catch(e){toast('Reset failed: '+e.message);}
 }
 
@@ -1508,7 +1538,7 @@ async function showCallbacks(){
     b.innerHTML=form+
       `<div class="statgrid">
         <div class="stat"><b>${stats.compliance_pct}%</b><span>callbacks on time</span></div>
-        <div class="stat"><b style="color:${stats.overdue_now?'var(--bad)':'var(--ok)'}">${stats.overdue_now}</b><span>overdue now</span></div>
+        <div class="stat"><b style="color:${stats.overdue_now?'var(--bad)':'var(--ok)'}">${stats.overdue_now}</b><span>callbacks overdue</span></div>
       </div>`+
       (rows.length?rows.map(c=>{
         const badge=c.status==='done'
@@ -1539,8 +1569,10 @@ async function addCallback(){
   await showCallbacks();refreshBadges();
   const slot=$('cbConfirm');
   if(slot&&j.ok){
-    slot.innerHTML=`<div class="confirmbox">✅ <b>Callback logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.promised_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
-    toast('Callback logged — due '+(j.promised_at_local||''));
+    slot.innerHTML=j.duplicate
+      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact callback for ${esc(body.customer_name||body.customer_phone)} (due ${esc(j.promised_at_local||'')}) was already logged, so no duplicate was created. It is highlighted in the list below.</div>`
+      :`<div class="confirmbox">✅ <b>Callback logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.promised_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
+    toast(j.duplicate?'Already tracked — no duplicate created.':'Callback logged — due '+(j.promised_at_local||''));
   }
 }
 async function simulateMissedCallback(){
@@ -1556,13 +1588,16 @@ async function simulateMissedCallback(){
   const alert=created&&created.alert;
   const draft=(alert&&alert.payload&&alert.payload.recovery_draft)
     ||`Hi there, this is Ryan Brooks from Velocity Motors. I owe you an apology — the callback we promised you about your SUV pricing follow-up didn't happen when we said it would. I'll call you today by 6:00 PM ${zoneAbbr()} with an update. Thank you for your patience.`;
+  const dupNote=created&&created.duplicate
+    ?'This missed callback was already simulated and escalated — no duplicate was created.'
+    :'Manager notified; the on-time rate updated. Recorded in the <b>Alert log</b>.';
   b.insertAdjacentHTML('afterbegin',
     `<div class="alertbox">🚨 <b>Escalation — missed callback</b><br>
      Customer: Demo Customer (+16145550199) · Promised 3h ago · Staff: Ryan Brooks<br>
-     Manager notified; the on-time rate updated. Recorded in the <b>Alert log</b>.
+     ${dupNote}
      <div class="draftbox"><span class="dlabel">📝 Recovery draft — manager approves before sending</span>${esc(draft)}</div></div>`);
   refreshAlerts();
-  toast('Missed callback simulated — escalation logged in the Alert log.');
+  toast(created&&created.duplicate?'Already simulated — no duplicate escalation.':'Missed callback simulated — escalation logged in the Alert log.');
 }
 /* Escalation result: the recovery draft is the headline (a draft the
    manager approves before sending). */
@@ -1701,10 +1736,14 @@ async function refreshBadges(){
     const [cb,pr]=await Promise.all([
       (await fetch('/api/callbacks')).json(),
       (await fetch('/api/promises')).json()]);
+    /* Badges name their scope: promises and callbacks are different
+       lists, so a bare "3 overdue" beside "7 overdue" read as a
+       contradiction. The counts themselves come from the same rows
+       the panes and the pilot report use. */
     const cbOd=(cb.stats&&cb.stats.overdue_now)||0;
-    $('cbAlert').innerHTML=cbOd?`<span class="badge overdue">${cbOd} overdue</span>`:'';
+    $('cbAlert').innerHTML=cbOd?`<span class="badge overdue">${cbOd} callback${cbOd===1?'':'s'} overdue</span>`:'';
     const od=(pr.counts&&pr.counts.overdue)||0;
-    $('prAlert').innerHTML=od?`<span class="badge overdue">${od} overdue</span>`:'';
+    $('prAlert').innerHTML=od?`<span class="badge overdue">${od} promise${od===1?'':'s'} overdue</span>`:'';
   }catch(e){}
 }
 
@@ -1789,7 +1828,9 @@ async function confirmCapture(){
     window._newPrId=j.id||null;
     await showPromises();refreshBadges();
     const slot=$('prConfirm');
-    if(slot)slot.innerHTML=`<div class="confirmbox">✅ <b>Promise captured</b> — ${esc(j.promise_text)} for ${esc(j.customer_name)}, owner ${esc(j.owner)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). Promise Watch is guarding it now.${j.escalated?' It was already overdue, so the manager was alerted right away — see the Alert Log.':''}</div>`;
+    if(slot)slot.innerHTML=j.duplicate
+      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact promise for ${esc(j.customer_name)} (due ${esc(j.deadline_at_local||'')}) was already captured, so no duplicate was created. Promise Watch is guarding the original.</div>`
+      :`<div class="confirmbox">✅ <b>Promise captured</b> — ${esc(j.promise_text)} for ${esc(j.customer_name)}, owner ${esc(j.owner)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). Promise Watch is guarding it now.${j.escalated?' It was already overdue, so the manager was alerted right away — see the Alert Log.':''}</div>`;
     toast('Promise captured — due '+(j.deadline_at_local||''));
   }catch(e){toast('❌ '+e.message);}
 }
@@ -1817,7 +1858,7 @@ async function showPilotReport(){
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
         ${card(j.captured_total,'Promises captured',`${j.promises_captured} promises · ${j.callbacks_captured} callbacks`)}
         ${card(j.kept_on_time,'Kept on time',`${j.kept_late} kept late`)}
-        ${card(j.missed_open,'Missed — needs attention',`${j.open_on_track} still on track`)}
+        ${card(j.missed_open,'Missed — needs attention',`${(j.promises||{}).missed_open||0} promises · ${(j.callbacks||{}).missed_open||0} callbacks overdue · ${j.open_on_track} still on track`)}
         ${card(j.escalations_raised,'Escalations raised',`${j.reminders_logged} reminders logged`)}
         ${card(j.recoveries_approved,'Recoveries approved',`${j.recoveries_sent} sent by email`)}
       </div>
@@ -1923,7 +1964,12 @@ async function showPromises(){
       ${quickTimeButtons('prWhen')}
       <button class="btn ghost" onclick="addPromise()">+ Log promise</button>
     </div><div id="prConfirm"></div>`;
-    b.innerHTML=form+watchBar+(rows.length?rows.map(p=>{
+    const pc=j.counts||{overdue:rows.filter(p=>p.overdue&&p.status!=='done').length,due_soon:0,ok:0,done:0};
+    const prStats=`<div class="statgrid">
+        <div class="stat"><b style="color:${pc.overdue?'var(--bad)':'var(--ok)'}">${pc.overdue||0}</b><span>promises overdue</span></div>
+        <div class="stat"><b>${pc.done||0}</b><span>promises kept</span></div>
+      </div>`;
+    b.innerHTML=form+watchBar+prStats+(rows.length?rows.map(p=>{
       const badge=p.status==='done'?`<span class="badge done">kept ✓</span>`
         :p.overdue?`<span class="badge overdue">broken · ${fmtDur(p.overdue_ms)} late</span>`
         :`<span class="badge due">due in ${fmtDur(p.due_in_ms)}</span>`;
@@ -1956,8 +2002,8 @@ async function runPromiseWatch(){
     (a.escalated||[]).forEach(e=>bits.push(`🚨 Escalated <b>${esc(e.customer||'')}</b> — “${esc(e.promise||'')}” (${e.sent?'manager notified':'recovery draft logged'})`));
     (a.reminded||[]).forEach(r=>bits.push(`⏳ Reminder logged for <b>${esc(r.customer||'')}</b> — “${esc(r.promise||'')}”`));
     const html=`<div class="alertbox ok" style="margin-bottom:10px">🤖 <b>Promise Watch complete</b><br>
-      🚨 Escalated <b>${a.escalated.length}</b> overdue · ⏳ reminded <b>${a.reminded.length}</b> due-soon · ⏭️ skipped ${a.skipped.length} (already logged)<br>
-      <span style="color:var(--dim)">Open now: ${c.overdue||0} overdue · ${c.due_soon||0} due soon · ${c.ok||0} on track · ${c.done||0} kept.</span>`+
+      🚨 Escalated <b>${a.escalated.length}</b> overdue promise${a.escalated.length===1?'':'s'} · ⏳ reminded <b>${a.reminded.length}</b> due-soon · ⏭️ skipped ${a.skipped.length} (already logged)<br>
+      <span style="color:var(--dim)">Open now: ${c.overdue||0} promises overdue · ${c.due_soon||0} due soon · ${c.ok||0} on track · ${c.done||0} kept.</span>`+
       (bits.length?`<br><br>${bits.join('<br>')}`:'')+`</div>`;
     await showPromises();refreshBadges();refreshAlerts();
     slot=$('watchOut');if(slot)slot.innerHTML=html;
@@ -1975,8 +2021,10 @@ async function addPromise(){
   await showPromises();refreshBadges();
   const slot=$('prConfirm');
   if(slot&&j.ok){
-    slot.innerHTML=`<div class="confirmbox">✅ <b>Promise logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
-    toast('Promise logged — due '+(j.deadline_at_local||''));
+    slot.innerHTML=j.duplicate
+      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact promise for ${esc(body.customer_name||body.customer_phone)} (due ${esc(j.deadline_at_local||'')}) was already logged, so no duplicate was created. It is highlighted in the list below.</div>`
+      :`<div class="confirmbox">✅ <b>Promise logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
+    toast(j.duplicate?'Already tracked — no duplicate created.':'Promise logged — due '+(j.deadline_at_local||''));
   }
 }
 async function completePromise(id){
@@ -2385,7 +2433,7 @@ async function showLeaderboard(){
         <div class="lbrow${i===0?' top1':i===1?' top2':i===2?' top3':''}">
           <div class="lbmedal">${medals[i]||'👤'}</div>
           <div class="who"><b>${esc(s.name)}</b>
-            <div class="sub">${esc(roleLabel(s.role))} · 📞 ${s.cb_done}/${s.cb_total} callbacks done (${s.cb_compliance}% made on time) · 🤝 ${s.pr_kept}/${s.pr_total} promises kept${s.pr_overdue?` · <span style="color:var(--bad)">${s.pr_overdue} overdue</span>`:''}</div>
+            <div class="sub">${esc(roleLabel(s.role))} · 📞 ${s.cb_done}/${s.cb_total} callbacks done (${s.cb_compliance}% made on time) · 🤝 ${s.pr_kept}/${s.pr_total} promises kept${s.pr_overdue?` · <span style="color:var(--bad)">${s.pr_overdue} promise${s.pr_overdue===1?'':'s'} overdue</span>`:''}</div>
           </div>
           <div class="lbscore">${s.score}<span style="font-size:11px;color:var(--dim);font-weight:600"> pts</span></div>
         </div>`).join(''):'<div style="color:var(--dim)">No staff data.</div>');

@@ -321,10 +321,10 @@ def create_callback(body: CallbackIn):
         promised_at = timeutil.to_ms(local_dt)
     else:
         promised_at = int(time.time() * 1000 + body.promised_in_hours * 3600 * 1000)
-    cb_id = G.add_callback(graph, body.customer_phone.strip(),
-                           body.customer_name.strip() or body.customer_phone.strip(),
-                           body.staff.strip(), body.topic.strip(), promised_at)
-    resp = {"ok": True, "id": cb_id,
+    cb_id, created = G.add_callback_ex(graph, body.customer_phone.strip(),
+                                       body.customer_name.strip() or body.customer_phone.strip(),
+                                       body.staff.strip(), body.topic.strip(), promised_at)
+    resp = {"ok": True, "id": cb_id, "duplicate": not created,
             "promised_at_local": timeutil.fmt_ms(promised_at, _ws_tz()),
             "timezone": str(_ws_tz())}
     # A callback created already overdue (e.g. the demo's "Simulate missed
@@ -381,11 +381,11 @@ def create_promise(body: PromiseIn):
         deadline_at = timeutil.to_ms(local_dt)
     else:
         deadline_at = int(time.time() * 1000 + body.deadline_in_days * 24 * 3600 * 1000)
-    pr_id = G.add_promise(graph, body.customer_phone.strip(),
-                          body.customer_name.strip() or body.customer_phone.strip(),
-                          body.staff.strip(), body.promise.strip(), deadline_at,
-                          source="staff")
-    resp = {"ok": True, "id": pr_id,
+    pr_id, created = G.add_promise_ex(graph, body.customer_phone.strip(),
+                                      body.customer_name.strip() or body.customer_phone.strip(),
+                                      body.staff.strip(), body.promise.strip(), deadline_at,
+                                      source="staff")
+    resp = {"ok": True, "id": pr_id, "duplicate": not created,
             "deadline_at_local": timeutil.fmt_ms(deadline_at, _ws_tz()),
             "timezone": str(_ws_tz())}
     # Same rule as callbacks: a promise logged with an already-past
@@ -794,14 +794,15 @@ def staff_promise_capture(body: StaffCaptureIn):
             "deadline_at_local": timeutil.fmt_ms(deadline_ms, tz),
             "timezone": str(tz)}
     if kind == "callback":
-        cb_id = G.add_callback(graph, customer_phone, customer_name, owner,
-                               parsed["topic"] or "Callback promised by staff",
-                               deadline_ms)
-        pr_id = G.add_promise(graph, customer_phone, customer_name, owner,
-                              promise_text, deadline_ms,
-                              source="staff-chat", callback_id=cb_id)
+        cb_id, cb_created = G.add_callback_ex(
+            graph, customer_phone, customer_name, owner,
+            parsed["topic"] or "Callback promised by staff", deadline_ms)
+        pr_id, pr_created = G.add_promise_ex(
+            graph, customer_phone, customer_name, owner,
+            promise_text, deadline_ms, source="staff-chat", callback_id=cb_id)
         resp["callback_id"] = cb_id
         resp["id"] = pr_id
+        resp["duplicate"] = not (cb_created or pr_created)
         if deadline_ms <= int(_t.time() * 1000):
             try:
                 resp["alert"] = G.send_callback_alert(graph, cb_id, tz=tz)
@@ -809,9 +810,11 @@ def staff_promise_capture(body: StaffCaptureIn):
             except Exception:
                 resp["escalated"] = False
     else:
-        pr_id = G.add_promise(graph, customer_phone, customer_name, owner,
-                              promise_text, deadline_ms, source="staff-chat")
+        pr_id, pr_created = G.add_promise_ex(
+            graph, customer_phone, customer_name, owner,
+            promise_text, deadline_ms, source="staff-chat")
         resp["id"] = pr_id
+        resp["duplicate"] = not pr_created
         if deadline_ms <= int(_t.time() * 1000):
             try:
                 resp["alert"] = G.send_promise_alert(graph, pr_id, tz=tz)

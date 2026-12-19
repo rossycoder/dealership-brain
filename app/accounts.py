@@ -297,6 +297,16 @@ def workspace_timezone(slug):
     """The workspace's IANA timezone name (demo defaults to America/New_York)."""
     from .timeutil import DEFAULT_TIMEZONE
     if not slug or slug == "demo":
+        # The demo override is synced across serverless instances via
+        # the demo snapshot record (graph.demo_timezone_override), so a
+        # reset on any instance clears it everywhere.
+        try:
+            from . import graph as _G
+            synced = _G.demo_timezone_override()
+            if synced:
+                return synced
+        except Exception:
+            pass
         return _demo_tz_override or DEFAULT_TIMEZONE
     ws = workspace_for_slug(slug)
     return (ws or {}).get("timezone") or DEFAULT_TIMEZONE
@@ -318,6 +328,11 @@ def set_workspace_timezone(slug, tz_name):
         return None, "unknown timezone"
     if not slug or slug == "demo":
         _demo_tz_override = tz_name
+        try:
+            from . import graph as _G
+            _G.set_demo_timezone_override(tz_name)
+        except Exception:
+            pass
         return tz_name, None
     ws = workspace_for_slug(slug)
     if not ws:
@@ -332,3 +347,8 @@ def set_workspace_timezone(slug, tz_name):
 def reset_demo_timezone():
     global _demo_tz_override
     _demo_tz_override = None
+    try:
+        from . import graph as _G
+        _G.set_demo_timezone_override(None)
+    except Exception:
+        pass

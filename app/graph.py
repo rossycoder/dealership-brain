@@ -59,7 +59,8 @@ def get_last_error():
 
 
 _demo_snap_ts = 0
-_demo_sync_at = 0.0
+_demo_gen = 0
+_demo_tz_override = None
 
 
 def _demo_store_record():
@@ -75,7 +76,7 @@ def _demo_store_record():
 
 
 def _get_memory_graph():
-    global _memory_graph, _demo_snap_ts
+    global _memory_graph, _demo_snap_ts, _demo_gen, _demo_tz_override
     if _memory_graph is None:
         from app.memory_graph import MemoryGraph
         _memory_graph = MemoryGraph(seed_demo=False)
@@ -86,6 +87,8 @@ def _get_memory_graph():
             # instead of reseeding and silently dropping demo work.
             _memory_graph.restore(rec["graph"])
             _demo_snap_ts = int(rec.get("ts") or 0)
+            _demo_gen = int(rec.get("gen") or 0)
+            _demo_tz_override = rec.get("tz") or None
         else:
             _memory_graph._seed()
             persist_demo_graph()
@@ -95,38 +98,89 @@ def _get_memory_graph():
 def _sync_demo_graph():
     """Pull a newer persisted demo snapshot into this process, so work
     done on another serverless instance (e.g. a staff quick-capture)
-    is visible here instead of vanishing. Throttled to ~1s."""
-    global _demo_snap_ts, _demo_sync_at
-    import time as _t
-    now = _t.time()
-    if now - _demo_sync_at < 1.0:
-        return
-    _demo_sync_at = now
+    is visible here instead of vanishing.
+
+    Deliberately NOT throttled: a throttled sync let a stale instance
+    serve (and then re-persist) pre-reset data after another instance
+    had reset the demo — the reset appeared not to stick. A demo reset
+    bumps the snapshot generation; any instance that sees a higher
+    generation adopts it wholesale, timezone override included."""
+    global _demo_snap_ts, _demo_gen, _demo_tz_override
     rec = _demo_store_record()
-    if rec and rec.get("graph") and int(rec.get("ts") or 0) > _demo_snap_ts:
+    if not rec or not rec.get("graph"):
+        return
+    rts = int(rec.get("ts") or 0)
+    rgen = int(rec.get("gen") or 0)
+    if rgen > _demo_gen or rts > _demo_snap_ts:
         _get_memory_graph().restore(rec["graph"])
-        _demo_snap_ts = int(rec.get("ts") or 0)
+        _demo_snap_ts = rts
+        _demo_gen = rgen
+        _demo_tz_override = rec.get("tz") or None
 
 
-def persist_demo_graph():
+def persist_demo_graph(new_generation=False):
     """Write the demo memory graph to the persistent store (best-effort).
     Without this, demo captures lived only in one serverless instance's
-    memory and disappeared on the next cold instance."""
-    global _demo_snap_ts
+    memory and disappeared on the next cold instance.
+
+    new_generation=True is the explicit demo reset: it bumps the
+    generation and clears the demo timezone override, so every other
+    instance adopts the fresh seed and no stale instance can resurrect
+    pre-reset data by persisting its old in-memory graph afterwards."""
+    global _demo_snap_ts, _demo_gen, _demo_tz_override
     if _memory_graph is None:
         return
     try:
         from app import store as _S
         s = _S.get_store()
         if s is None:
+            if new_generation:
+                _demo_gen += 1
+                _demo_tz_override = None
             return
+        rec = s.get("TenantGraph", "slug", "demo")
+        rgen = int((rec or {}).get("gen") or 0)
+        if not new_generation and rgen > _demo_gen:
+            # A reset happened on another instance while this request
+            # was in flight. Adopt the reset state; never overwrite it
+            # with this instance's stale pre-reset graph.
+            _sync_demo_graph()
+            return
+        if new_generation:
+            _demo_tz_override = None
+            _demo_gen = max(rgen, _demo_gen) + 1
+        else:
+            _demo_gen = max(rgen, _demo_gen)
         import time as _t
         ts = int(_t.time() * 1000)
         s.put("TenantGraph", "slug", "demo",
-              {"ts": ts, "graph": _memory_graph.snapshot()})
+              {"ts": ts, "gen": _demo_gen, "tz": _demo_tz_override,
+               "graph": _memory_graph.snapshot()})
         _demo_snap_ts = ts
     except Exception:
         pass
+
+
+def demo_timezone_override():
+    """The demo workspace's timezone override, synced across instances
+    (it rides in the demo snapshot record, so a reset on any instance
+    clears it everywhere)."""
+    _sync_demo_graph()
+    return _demo_tz_override
+
+
+def set_demo_timezone_override(tz_name):
+    """Set/clear the demo timezone override and persist it with the
+    demo snapshot so every instance agrees. In FalkorDB modes the
+    in-process value is enough (single authoritative graph)."""
+    global _demo_tz_override
+    _, mode = get_graph()
+    if mode == "memory":
+        _sync_demo_graph()
+        _demo_tz_override = tz_name or None
+        persist_demo_graph()
+    else:
+        _demo_tz_override = tz_name or None
 
 
 def _is_memory(graph):
@@ -501,9 +555,129 @@ STAGE_MESSAGES = {
 }
 
 
-def add_callback(graph, customer_phone, customer_name, staff, topic, promised_at):
+# --- Duplicate guard -------------------------------------------------------
+# Running a guided demo twice (or asking for the same 3 PM callback in
+# chat twice) must not stack identical open records. An open callback /
+# promise for the SAME customer with the SAME wording and the SAME
+# deadline is one commitment, not two. Deadlines match when they are
+# identical, less than an hour apart (the "simulate missed callback"
+# run stamps now-3h, so two runs minutes apart differ slightly), or
+# both already overdue (the same missed commitment re-logged). A
+# genuinely different time or wording still creates a new record, and
+# completed records never block a fresh one.
+_DEDUPE_WINDOW_MS = 3600 * 1000
+
+
+def _norm_commitment_text(text):
+    import re as _re
+    t = str(text or "").lower()
+    # Chat-captured promises carry their callback id: "Call back X (CB-…)".
+    t = _re.sub(r"\(\s*(cb|pr)-[0-9a-z\-]+\s*\)", " ", t)
+    t = _re.sub(r"[^a-z0-9]+", " ", t)
+    return " ".join(t.split())
+
+
+def _customer_key(phone, name):
+    phone = str(phone or "").strip()
+    if phone:
+        return "p:" + "".join(ch for ch in phone if ch.isdigit() or ch == "+")
+    return "n:" + _norm_commitment_text(name)
+
+
+def _deadlines_match(a, b):
+    import time as _t
+    a, b = int(a or 0), int(b or 0)
+    if not a or not b:
+        return a == b
+    if abs(a - b) < _DEDUPE_WINDOW_MS:
+        return True
+    now = int(_t.time() * 1000)
+    return a <= now and b <= now
+
+
+# Generic callback topics carry no subject of their own: "call me back
+# at 3 PM" (no topic) and guided Run 1's "…at 3:00 PM about the SUV"
+# are the same commitment for the same customer at the same time, so a
+# generic topic matches any topic in the duplicate guard. Two
+# different specific topics (SUV pricing vs warranty) never match.
+_GENERIC_CALLBACK_TOPICS = {
+    "", "callback requested in chat", "callback promised by staff",
+    "callback", "callback request", "call back", "follow up call",
+    "followup call",
+}
+
+
+def _callback_topics_match(a, b):
+    na, nb = _norm_commitment_text(a), _norm_commitment_text(b)
+    return na == nb or na in _GENERIC_CALLBACK_TOPICS or nb in _GENERIC_CALLBACK_TOPICS
+
+
+def find_open_callback(graph, customer_phone, customer_name, topic, promised_at):
+    """The existing OPEN callback identical to the one about to be
+    created (same customer, same topic, same deadline), or None."""
+    key = _customer_key(customer_phone, customer_name)
+    for c in list_callbacks(graph):
+        if c.get("status") == "done":
+            continue
+        if _customer_key(c.get("customer_phone"), c.get("customer_name")) != key:
+            continue
+        if not _callback_topics_match(c.get("topic"), topic):
+            continue
+        if _deadlines_match(c.get("promised_at"), promised_at):
+            return c
+    return None
+
+
+def find_open_promise(graph, customer_phone, customer_name, promise, deadline_at,
+                      callback_id=None):
+    """The existing OPEN promise identical to the one about to be
+    created (same customer, same wording, same deadline), or None.
+    A promise linked to a callback is identified by that callback:
+    the same callback can only ever carry one tracked promise, even
+    if the wording gained a topic ("…about the SUV") on a repeat ask."""
+    promises = list_promises(graph)
+    if callback_id:
+        for p in promises:
+            if p.get("status") != "done" and p.get("callback_id") == callback_id:
+                return p
+    key = _customer_key(customer_phone, customer_name)
+    text = _norm_commitment_text(promise)
+    for p in promises:
+        if p.get("status") == "done":
+            continue
+        if _customer_key(p.get("customer_phone"), p.get("customer_name")) != key:
+            continue
+        if _norm_commitment_text(p.get("promise")) != text:
+            continue
+        if _deadlines_match(p.get("deadline_at"), deadline_at):
+            return p
+    return None
+
+
+def _update_callback_topic(graph, cb_id, topic):
+    """Refine a generic callback topic when a repeat ask names the
+    subject (the duplicate guard keeps the original record)."""
     if _is_memory(graph):
-        return graph.add_callback(customer_phone, customer_name, staff, topic, promised_at)
+        found = graph._find("Callback", id=cb_id)
+        if found:
+            found[0][1]["props"]["topic"] = topic
+        return
+    graph.query("MATCH (c:Callback {id: $id}) SET c.topic = $topic",
+                params={"id": cb_id, "topic": topic})
+
+
+def add_callback_ex(graph, customer_phone, customer_name, staff, topic, promised_at):
+    """(callback_id, created). created=False means an identical open
+    callback already existed and was returned instead of duplicated."""
+    existing = find_open_callback(graph, customer_phone, customer_name,
+                                  topic, promised_at)
+    if existing:
+        if (_norm_commitment_text(existing.get("topic")) in _GENERIC_CALLBACK_TOPICS
+                and _norm_commitment_text(topic) not in _GENERIC_CALLBACK_TOPICS):
+            _update_callback_topic(graph, existing["id"], topic)
+        return existing["id"], False
+    if _is_memory(graph):
+        return graph.add_callback(customer_phone, customer_name, staff, topic, promised_at), True
     import time as _t
     cb_id = f"CB-{int(_t.time() * 1000)}"
     graph.query(
@@ -513,6 +687,12 @@ def add_callback(graph, customer_phone, customer_name, staff, topic, promised_at
         params={"id": cb_id, "phone": customer_phone, "name": customer_name,
                 "staff": staff, "topic": topic, "promised_at": promised_at},
     )
+    return cb_id, True
+
+
+def add_callback(graph, customer_phone, customer_name, staff, topic, promised_at):
+    cb_id, _created = add_callback_ex(graph, customer_phone, customer_name,
+                                      staff, topic, promised_at)
     return cb_id
 
 
@@ -595,11 +775,17 @@ def promise_counts_from(promises):
     return counts
 
 
-def add_promise(graph, customer_phone, customer_name, staff, promise, deadline_at,
-                source=None, callback_id=None):
+def add_promise_ex(graph, customer_phone, customer_name, staff, promise, deadline_at,
+                   source=None, callback_id=None):
+    """(promise_id, created). created=False means an identical open
+    promise already existed and was returned instead of duplicated."""
+    existing = find_open_promise(graph, customer_phone, customer_name,
+                                 promise, deadline_at, callback_id=callback_id)
+    if existing:
+        return existing["id"], False
     if _is_memory(graph):
         return graph.add_promise(customer_phone, customer_name, staff, promise,
-                                 deadline_at, source=source, callback_id=callback_id)
+                                 deadline_at, source=source, callback_id=callback_id), True
     import time as _t
     pr_id = f"PR-{int(_t.time() * 1000)}"
     graph.query(
@@ -611,6 +797,14 @@ def add_promise(graph, customer_phone, customer_name, staff, promise, deadline_a
                 "staff": staff, "promise": promise, "deadline_at": deadline_at,
                 "source": source or "", "callback_id": callback_id or ""},
     )
+    return pr_id, True
+
+
+def add_promise(graph, customer_phone, customer_name, staff, promise, deadline_at,
+                source=None, callback_id=None):
+    pr_id, _created = add_promise_ex(graph, customer_phone, customer_name,
+                                     staff, promise, deadline_at,
+                                     source=source, callback_id=callback_id)
     return pr_id
 
 
@@ -1289,14 +1483,36 @@ def _post_webhook(payload):
 # n8n webhook alerts for broken promises / missed callbacks
 # ---------------------------------------------------------------------------
 
+def _existing_alert(graph, event, ref_id):
+    """The Alert Log entry already recorded for this escalation, if any.
+    One escalation per missed commitment: re-running a guided demo or
+    double-clicking Manager alert must not stack duplicate alerts."""
+    try:
+        for a in list_alerts(graph, 500):
+            if a.get("event") == event and a.get("ref_id") == ref_id:
+                return a
+    except Exception:
+        pass
+    return None
+
+
 def send_promise_alert(graph, pr_id, tz=None):
     """Build the n8n payload for an overdue promise; POST it if a webhook is
     configured; ALWAYS record the attempt in the Alert Log (with the
-    customer recovery draft the manager approves before sending)."""
+    customer recovery draft the manager approves before sending).
+    If this promise was already escalated, the existing Alert Log entry
+    is returned instead of recording a duplicate."""
     import time as _t
     target = next((p for p in list_promises(graph) if p.get("id") == pr_id), None)
     if not target:
         return {"ok": False, "error": "promise not found"}
+    existing = _existing_alert(graph, "promise_overdue", pr_id)
+    if existing:
+        return {"ok": True, "sent": existing.get("outcome") == "webhook_sent",
+                "deduped": True, "alert_id": existing.get("id"),
+                "payload": {"event": "promise_overdue", "promise_id": pr_id,
+                            "recovery_draft": existing.get("recovery_draft") or "",
+                            "suggested_whatsapp_message": existing.get("message") or ""}}
     now = int(_t.time() * 1000)
     overdue_ms = max(0, now - (target.get("deadline_at") or now))
     wa_msg = (
@@ -1481,6 +1697,15 @@ def send_callback_alert(graph, cb_id, tz=None):
     target = next((c for c in list_callbacks(graph) if c.get("id") == cb_id), None)
     if not target:
         return {"ok": False, "error": "callback not found"}
+    existing = _existing_alert(graph, "callback_overdue", cb_id)
+    if existing:
+        # Already escalated (e.g. guided run 3 clicked twice): return
+        # the recorded escalation instead of logging a duplicate.
+        return {"ok": True, "sent": existing.get("outcome") == "webhook_sent",
+                "deduped": True, "alert_id": existing.get("id"),
+                "payload": {"event": "callback_overdue", "callback_id": cb_id,
+                            "recovery_draft": existing.get("recovery_draft") or "",
+                            "suggested_whatsapp_message": existing.get("message") or ""}}
     now = int(_t.time() * 1000)
     overdue_ms = max(0, now - (target.get("promised_at") or now))
     wa_msg = (

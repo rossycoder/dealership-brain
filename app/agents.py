@@ -842,17 +842,20 @@ def handle_message(graph, phone: str, name: str, message: str,
         when_dt, when_label, rolled_from = detected
         topic = _callback_topic(message)
         promised_ms = timeutil.to_ms(when_dt)
-        cb_id = G.add_callback(graph, phone, display_name, _CALLBACK_STAFF,
-                               topic or "Callback requested in chat",
-                               promised_ms)
+        cb_id, cb_created = G.add_callback_ex(
+            graph, phone, display_name, _CALLBACK_STAFF,
+            topic or "Callback requested in chat", promised_ms)
         # A callback IS a promise: track it in the Promise tracker too, with
         # the same time-of-day deadline, so Promise Watch can guard it.
+        # The duplicate guard returns the existing records when the same
+        # callback is asked for twice, so the ids below stay the originals.
         promise_text = (f"Call back {display_name}"
                         + (f" about {topic}" if topic else "")
                         + f" ({cb_id})")
-        pr_id = G.add_promise(graph, phone, display_name, _CALLBACK_STAFF,
-                              promise_text, promised_ms,
-                              source="chat", callback_id=cb_id)
+        pr_id, pr_created = G.add_promise_ex(
+            graph, phone, display_name, _CALLBACK_STAFF,
+            promise_text, promised_ms, source="chat", callback_id=cb_id)
+        duplicate = not (cb_created or pr_created)
         # A requested time that already passed rolls to a later day — say
         # so plainly instead of silently booking a different day.
         roll_note = _rollover_note(rolled_from, timeutil.now_in(tz), lang)
@@ -881,13 +884,16 @@ def handle_message(graph, phone: str, name: str, message: str,
             "llm_provider": "heuristic",
             "context_used": {"callback_id": cb_id,
                              "promise_id": pr_id,
+                             "duplicate": duplicate,
                              "promised_at": when_dt.isoformat(),
                              "promised_at_local": timeutil.fmt_ms(promised_ms, tz),
                              "rolled_from": (rolled_from.isoformat()
                                              if rolled_from else None),
                              "timezone": str(tz)},
-            "actions_taken": [f"created callback {cb_id} due {when_label}",
-                              f"tracked as promise {pr_id} in the Promise tracker"]
+            "actions_taken": ([f"callback {cb_id} already tracked — no duplicate created"]
+                              if duplicate else
+                              [f"created callback {cb_id} due {when_label}",
+                               f"tracked as promise {pr_id} in the Promise tracker"])
                              + ([f"requested time had passed — explained the "
                                  f"roll to {when_label}"] if roll_note else []),
             "returning_customer": returning,
