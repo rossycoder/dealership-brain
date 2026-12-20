@@ -190,12 +190,15 @@ class MemoryGraph:
                 return p.get("id")
         return None
 
-    def add_callback(self, customer_phone, customer_name, staff, topic, promised_at):
-        dup = self._open_duplicate("Callback", customer_phone, customer_name,
+    def add_callback(self, customer_phone, customer_name, staff, topic, promised_at,
+                     force=False):
+        # force = the user's explicit "log anyway" past the guard.
+        dup = None if force else self._open_duplicate(
+            "Callback", customer_phone, customer_name,
                                    topic, promised_at)
         if dup:
             return dup
-        cb_id = f"CB-{int(time.time() * 1000)}"
+        cb_id = f"CB-{time.time_ns() // 1000}"
         self._add_node("Callback", {"id": cb_id, "customer_phone": customer_phone,
                                     "customer_name": customer_name, "staff": staff,
                                     "topic": topic, "promised_at": promised_at,
@@ -243,18 +246,19 @@ class MemoryGraph:
                 "overdue_now": len(overdue_now)}
 
     def add_promise(self, customer_phone, customer_name, staff, promise, deadline_at,
-                    source=None, callback_id=None):
+                    source=None, callback_id=None, force=False):
         if callback_id:
             # One tracked promise per callback, even if a repeat ask
             # reworded it ("…about the SUV").
             for _, n in self._find("Promise", callback_id=callback_id):
                 if n["props"].get("status") != "done":
                     return n["props"].get("id")
-        dup = self._open_duplicate("Promise", customer_phone, customer_name,
-                                   promise, deadline_at)
+        # force = the user's explicit "log anyway" past the guard.
+        dup = None if force else self._open_duplicate(
+            "Promise", customer_phone, customer_name, promise, deadline_at)
         if dup:
             return dup
-        pr_id = f"PR-{int(time.time() * 1000)}"
+        pr_id = f"PR-{time.time_ns() // 1000}"
         self._add_node("Promise", {"id": pr_id, "customer_phone": customer_phone,
                                    "customer_name": customer_name, "staff": staff,
                                    "promise": promise, "deadline_at": deadline_at,

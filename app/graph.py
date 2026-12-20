@@ -747,9 +747,10 @@ def add_callback_ex(graph, customer_phone, customer_name, staff, topic, promised
             _update_callback_topic(graph, existing["id"], topic)
         return existing["id"], False
     if _is_memory(graph):
-        return graph.add_callback(customer_phone, customer_name, staff, topic, promised_at), True
+        return graph.add_callback(customer_phone, customer_name, staff, topic,
+                                  promised_at, force=force), True
     import time as _t
-    cb_id = f"CB-{int(_t.time() * 1000)}"
+    cb_id = f"CB-{_t.time_ns() // 1000}"
     graph.query(
         """CREATE (:Callback {id: $id, customer_phone: $phone, customer_name: $name,
                               staff: $staff, topic: $topic, promised_at: $promised_at,
@@ -871,9 +872,10 @@ def add_promise_ex(graph, customer_phone, customer_name, staff, promise, deadlin
         return existing["id"], False
     if _is_memory(graph):
         return graph.add_promise(customer_phone, customer_name, staff, promise,
-                                 deadline_at, source=source, callback_id=callback_id), True
+                                 deadline_at, source=source,
+                                 callback_id=callback_id, force=force), True
     import time as _t
-    pr_id = f"PR-{int(_t.time() * 1000)}"
+    pr_id = f"PR-{_t.time_ns() // 1000}"
     graph.query(
         """CREATE (:Promise {id: $id, customer_phone: $phone, customer_name: $name,
                              staff: $staff, promise: $promise, deadline_at: $deadline_at,

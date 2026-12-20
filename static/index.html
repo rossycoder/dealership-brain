@@ -2443,16 +2443,28 @@ document.addEventListener('focusin',e=>{
   }
 });
 /* Nav auto-hide: scrolling down slides the nav away so it never
-   covers the text being read; scrolling up brings it back. */
+   covers the text being read; scrolling up brings it back.
+   Distance is measured cumulatively from the turning point, so a
+   slow, smooth upward scroll (many tiny scroll events) still
+   brings the nav back after ~24px — a per-event threshold missed
+   those and left the nav gone until a big jump. */
 (function(){
-  let lastY=window.scrollY||0;
   const nav=document.querySelector('.nav');
   if(!nav)return;
+  let hidden=false, refY=window.scrollY||0;
   window.addEventListener('scroll',()=>{
     const y=window.scrollY||0;
-    if(y>140&&y>lastY+4)nav.classList.add('nav-hidden');
-    else if(y<lastY-4||y<=140)nav.classList.remove('nav-hidden');
-    lastY=y;
+    if(y<=140){
+      if(hidden){nav.classList.remove('nav-hidden');hidden=false;}
+      refY=y;return;
+    }
+    if(!hidden){
+      if(y<refY)refY=y;
+      if(y-refY>28){nav.classList.add('nav-hidden');hidden=true;refY=y;}
+    }else{
+      if(y>refY)refY=y;
+      if(refY-y>24){nav.classList.remove('nav-hidden');hidden=false;refY=y;}
+    }
   },{passive:true});
 })();
 let _lastPromiseBody=null;
