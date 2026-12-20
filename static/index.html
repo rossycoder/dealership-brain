@@ -628,6 +628,10 @@ table.cmp tr:last-child td{border-bottom:none}
    cover them (e.g. "Promise owner") at any scroll position. */
 .formgrid:has(>.cap-actions){padding-bottom:88px}
 .formgrid:has(>.cap-actions)>label{scroll-margin-bottom:96px}
+/* While the capture preview is open the pane grows so the whole
+   preview fits inside it: the sticky bar then sits at its natural
+   position below the fields and can never cover them. */
+.pane.preview-open{max-height:min(84vh,700px)}
 @media(max-width:720px){
   .hero-oneliner{font-size:16px}
   .honesty-strip{font-size:12.5px;padding:11px 13px;gap:8px 14px}
@@ -641,6 +645,7 @@ table.cmp tr:last-child td{border-bottom:none}
      reserve correspondingly more clearance below the fields. */
   .formgrid:has(>.cap-actions){padding-bottom:168px}
   .formgrid:has(>.cap-actions)>label{scroll-margin-bottom:176px}
+  .pane.preview-open{max-height:84dvh}
 }
 /* Form validation: missing fields are named inline and outlined —
    an empty form can never create a nameless entry. */
@@ -2026,7 +2031,7 @@ function renderCapturePreview(text){
       ${quickTimeButtons('capWhen')}
       <div class="cap-actions">
         <button class="btn" type="button" onclick="confirmCapture()">✓ Confirm — log this promise</button>
-        <button class="btn ghost" type="button" onclick="$('capOut').innerHTML=''">Cancel</button>
+        <button class="btn ghost" type="button" onclick="closeCapturePreview()">Cancel</button>
       </div>
       ${rolled}
       <div style="color:var(--dim);font-size:12px">Type: ${p.kind==='callback'?'callback (also tracked as a promise)':'promise'} · captured from: “${esc(text)}”</div>
@@ -2038,6 +2043,7 @@ function renderCapturePreview(text){
      fields are readable first, and the pinned Confirm/Cancel bar
      stays visible at the pane bottom — no hunting for buttons. */
   const pane=$('pane-promises');
+  if(pane)pane.classList.add('preview-open');
   const box=out.querySelector('.confirmbox');
   if(pane&&box){
     pane.scrollTop += box.getBoundingClientRect().top
@@ -2045,6 +2051,10 @@ function renderCapturePreview(text){
   }
   const nameEl=$('capName');
   if(nameEl&&missing.includes('customer'))nameEl.focus();
+}
+function closeCapturePreview(){
+  const o=$('capOut');if(o)o.innerHTML='';
+  const p=$('pane-promises');if(p)p.classList.remove('preview-open');
 }
 async function confirmCapture(){
   const body={text:($('capText')||{}).value?.trim()||'',
@@ -2166,6 +2176,7 @@ async function saveTimezone(){
 
 // ================= PROMISE TRACKER =================
 async function showPromises(){
+  const _pp=$('pane-promises');if(_pp)_pp.classList.remove('preview-open');
   goTab('promises');const b=$('prBody');
   b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading promises…';
   try{
