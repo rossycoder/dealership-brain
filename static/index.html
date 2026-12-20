@@ -383,9 +383,10 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   .msg{max-width:93%;font-size:13.5px;padding:10px 13px;border-radius:13px}
   .msg.bot table{font-size:11.5px}
   .msg.bot th,.msg.bot td{padding:6px 8px}
-  .chips{padding:0 12px 4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-  .chips::-webkit-scrollbar{display:none}
-  .chip{flex:none;padding:9px 13px}
+  /* Chips wrap onto new lines instead of scrolling sideways —
+     nothing is ever cut off at the screen edge. */
+  .chips{padding:10px 12px 8px;flex-wrap:wrap;overflow-x:visible}
+  .chip{flex:0 1 auto;max-width:100%;white-space:normal;text-align:left;padding:9px 13px;line-height:1.45}
   .composer{padding:12px}
   .idrow{flex-direction:column;gap:8px;margin-bottom:8px}
   .field label{position:static;background:none;padding:0;display:block;margin-bottom:4px}
@@ -393,7 +394,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   .sendrow{gap:8px;flex-wrap:wrap}
   .sendrow #msg{flex:1 1 100%}
   .sendrow #sendBtn{flex:1}
-  .chips,.roleswitch{-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+  .roleswitch{flex-wrap:wrap}
   #msg{padding:12px 14px;border-radius:12px}
   .btn{padding:12px 17px;font-size:13.5px;border-radius:12px}
   .btn.mic{padding:12px 13px}
@@ -401,7 +402,19 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   .tabs{padding:10px 10px 8px;gap:6px}
   .tab{padding:10px 7px;font-size:10.5px;min-height:42px;display:flex;align-items:center;justify-content:center}
   .quickbtn{min-height:34px;padding:8px 11px}
-  .pane{max-height:58vh;max-height:58dvh;padding:12px 14px 16px}
+  /* Mobile panes size to their content: the page scrolls as one,
+     so nothing is trapped or cut inside a small inner scroll box.
+     Sticky action bars then pin to the screen bottom while their
+     form scrolls through — always reachable, never covering text.
+     (.card overflow must be visible or it becomes the sticky
+     container and the bars stop pinning to the screen.) */
+  .card{overflow:visible}
+  .pane,.pane.scroll{max-height:none;overflow:visible;padding:12px 14px 16px}
+  /* Fields keep clear of the sticky action bar when scrolled to. */
+  .formgrid input,.formgrid select,.formgrid textarea{scroll-margin-bottom:190px}
+  #pane-promises{max-height:none}
+  .pane.preview-open{max-height:none}
+  #pane-promises.preview-open{max-height:none}
   .tools{padding:14px}
   .tools .btn.ghost{min-height:44px}
   .mini{min-height:36px;padding:8px 13px}
@@ -441,7 +454,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 /* sticky nav */
 .nav{position:sticky;top:12px;z-index:50;display:flex;align-items:center;gap:18px;
   padding:10px 16px;border:1px solid var(--line);border-radius:16px;margin-bottom:16px;
-  background:rgba(8,15,34,.82);backdrop-filter:blur(14px);box-shadow:0 10px 34px rgba(0,0,0,.35)}
+  background:rgba(8,15,34,.92);backdrop-filter:blur(14px);box-shadow:0 10px 34px rgba(0,0,0,.35);
+  transition:transform .28s ease}
+/* While scrolling down the nav slides away so it never sits on top
+   of the text being read; it returns the moment you scroll up. */
+.nav.nav-hidden{transform:translateY(-170%)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--txt);font-family:'Space Grotesk';font-weight:700;font-size:16px;white-space:nowrap}
 .brand .logo{width:34px;height:34px;border-radius:10px;box-shadow:0 4px 16px rgba(37,99,235,.45)}
 .brand .logo svg{width:19px;height:19px}
@@ -642,6 +659,10 @@ table.cmp tr:last-child td{border-bottom:none}
 /* Quick-capture preview: Confirm/Cancel stay pinned to the bottom of
    the scrolling pane, always visible without hunting through an
    inner scroll. */
+.dup-actions{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.memline{font-size:14px;line-height:1.65;color:var(--dim);padding:10px 2px;border-bottom:1px solid var(--line)}
+.memline b{color:var(--txt)}
+.memline:last-child{border-bottom:none}
 .cap-actions{position:sticky;bottom:0;z-index:3;display:flex;gap:8px;flex-wrap:wrap;
   margin-top:14px;padding:12px 0 10px;background:#0a1329;
   border-top:1px solid rgba(125,211,252,.22)}
@@ -668,9 +689,11 @@ table.cmp tr:last-child td{border-bottom:none}
      reserve correspondingly more clearance below the fields. */
   .formgrid:has(>.cap-actions){padding-bottom:168px}
   .formgrid:has(>.cap-actions)>label{scroll-margin-bottom:176px}
-  .pane.preview-open{max-height:84dvh}
-  #pane-promises{max-height:58dvh}
-  #pane-promises.preview-open{max-height:84dvh}
+  /* Mobile panes are content-height (page scrolls as one) — no
+     inner scroll box to trap or cut content. */
+  .pane.preview-open{max-height:none}
+  #pane-promises{max-height:none}
+  #pane-promises.preview-open{max-height:none}
 }
 /* Form validation: missing fields are named inline and outlined —
    an empty form can never create a nameless entry. */
@@ -1687,20 +1710,28 @@ async function showStats(){
     const j=await (await fetch('/api/graph/stats')).json();
     setTrace('Memory Stats',[['Source','Live totals from customer records']]);
     const counts=j.counts||{};
-    const rows=Object.entries(counts).sort((a,b2)=>b2[1]-a[1]);
-    /* Plain-language summary first — the numbers below are the proof,
-       not the whole story. */
+    /* Plain sentences only — no raw count tiles with tiny labels.
+       Each line says what the memory holds and why it matters. */
     const pick=(...keys)=>{for(const k of keys){if(counts[k]!==undefined)return counts[k];}return null;};
     const customers=pick('Customer','customers','Customers');
     const chats=pick('Conversation','conversations','Chats');
     const promisesN=pick('Promise','promises','Promises');
     const callbacksN=pick('Callback','callbacks','Callbacks');
+    const vehicles=pick('Vehicle','vehicles','Vehicles');
+    const policies=pick('Policy','policies','Policies');
+    const staffN=pick('Staff','staff','Team');
     const bits=[];
     if(customers!==null)bits.push(`remembers <b>${customers} customer${customers===1?'':'s'}</b>`);
     if(chats!==null)bits.push(`across <b>${chats} conversation${chats===1?'':'s'}</b>`);
     if(promisesN!==null||callbacksN!==null)bits.push(`with <b>${promisesN??0} promise${promisesN===1?'':'s'}</b> and <b>${callbacksN??0} callback${callbacksN===1?'':'s'}</b> on record`);
     const summary=bits.length?`<div class="confirmbox" style="margin-bottom:12px">🧠 The brain ${bits.join(' ')}. Open <b>Customer Notes</b> to see what it knows about one customer in plain words.</div>`:'';
-    b.innerHTML=summary+(rows.length?rows.map(([k,v])=>`<div class="kv"><span>${esc(memoryLabel(k))}</span><b>${v}</b></div>`).join('')
+    const lines=[];
+    if(customers!==null)lines.push(`👥 <b>${customers} customer${customers===1?' is':'s are'} remembered</b> — budgets, vehicles of interest, and past conversations, so nobody has to repeat themselves.`);
+    if(chats!==null)lines.push(`💬 <b>${chats} conversation${chats===1?' is':'s are'} saved</b> and linked to the right customer.`);
+    if(promisesN!==null||callbacksN!==null)lines.push(`📌 <b>${promisesN??0} promise${promisesN===1?'':'s'} and ${callbacksN??0} callback${callbacksN===1?'':'s'} are on record</b> — Promise Watch guards every deadline, across shifts.`);
+    if(vehicles!==null||policies!==null)lines.push(`🚗 The brain knows <b>${vehicles??0} vehicle${vehicles===1?'':'s'} in stock</b> and <b>${policies??0} store polic${policies===1?'y':'ies'}</b>, so chat answers stay accurate.`);
+    if(staffN!==null)lines.push(`🧑‍🤝‍🧑 <b>${staffN} team member${staffN===1?'':'s'} can own promises</b> — every commitment has a named owner.`);
+    b.innerHTML=summary+(lines.length?lines.map(l=>`<div class="memline">${l}</div>`).join('')
       :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>');
   }catch(e){b.textContent='Failed: '+e.message;toast('Memory Stats check failed: '+e.message);}
 }
@@ -1846,11 +1877,17 @@ function validateForm(fields,slotId){
   if(slot)slot.innerHTML='';
   return true;
 }
-async function addCallback(){
-  if(!validateForm([['cbName','customer name'],['cbPhone','customer phone'],
-      ['cbTopic','callback topic'],['cbWhen','callback due date & time']],'cbConfirm'))return;
-  const body={customer_name:$('cbName').value.trim(),customer_phone:$('cbPhone').value.trim(),
-    topic:$('cbTopic').value.trim(),promised_local:$('cbWhen').value||''};
+let _lastCallbackBody=null;
+async function addCallback(force){
+  let body;
+  if(force&&_lastCallbackBody){body={..._lastCallbackBody,force:true};}
+  else{
+    if(!validateForm([['cbName','customer name'],['cbPhone','customer phone'],
+        ['cbTopic','callback topic'],['cbWhen','callback due date & time']],'cbConfirm'))return;
+    body={customer_name:$('cbName').value.trim(),customer_phone:$('cbPhone').value.trim(),
+      topic:$('cbTopic').value.trim(),promised_local:$('cbWhen').value||''};
+    _lastCallbackBody={...body};
+  }
   const j=await (await fetch('/api/callbacks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
   if(!j.ok){const s=$('cbConfirm');if(s)s.innerHTML=`<div class="formerr">⚠️ ${esc(j.error||'Could not log the callback.')}</div>`;return;}
   window._newCbId=j.id||null;
@@ -1858,7 +1895,7 @@ async function addCallback(){
   const slot=$('cbConfirm');
   if(slot&&j.ok){
     slot.innerHTML=j.duplicate
-      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact callback for ${esc(body.customer_name||body.customer_phone)} (due ${esc(j.promised_at_local||'')}) was already logged, so no duplicate was created. It is highlighted in the list below.</div>`
+      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact callback for ${esc(body.customer_name||body.customer_phone)} (due ${esc(j.promised_at_local||'')}) was already logged, so no duplicate was created. It is highlighted in the list below.<div class="dup-actions"><button class="btn small ghost" onclick="addCallback(true)">Log anyway — it&rsquo;s a separate callback</button></div></div>`
       :`<div class="confirmbox">✅ <b>Callback logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.promised_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
     toast(j.duplicate?'Already tracked — no duplicate created.':'Callback logged — due '+(j.promised_at_local||''));
   }
@@ -2125,8 +2162,14 @@ function renderCapturePreview(text){
   if(pane)pane.classList.add('preview-open');
   const box=out.querySelector('.confirmbox');
   if(pane&&box){
-    pane.scrollTop += box.getBoundingClientRect().top
-      - pane.getBoundingClientRect().top - 8;
+    if(pane.scrollHeight>pane.clientHeight+4){
+      pane.scrollTop += box.getBoundingClientRect().top
+        - pane.getBoundingClientRect().top - 8;
+    }else{
+      /* Mobile: the pane is content-height and the page scrolls —
+         bring the preview itself into view instead. */
+      box.scrollIntoView({behavior:'smooth',block:'center'});
+    }
   }
   const nameEl=$('capName');
   if(nameEl&&missing.includes('customer'))nameEl.focus();
@@ -2135,14 +2178,19 @@ function closeCapturePreview(){
   const o=$('capOut');if(o)o.innerHTML='';
   const p=$('pane-promises');if(p)p.classList.remove('preview-open');
 }
-async function confirmCapture(){
-  const body={text:($('capText')||{}).value?.trim()||'',
+let _lastCaptureBody=null;
+async function confirmCapture(force){
+  /* "Log anyway" replays the exact confirmed body: after the first
+     confirm the pane re-renders and the preview fields are gone. */
+  const body=(force&&_lastCaptureBody)?{..._lastCaptureBody,force:true}
+    :{text:($('capText')||{}).value?.trim()||'',
     staff:($('capOwner')||{}).value||'',confirm:true,
     customer_name:($('capName')||{}).value?.trim()||'',
     customer_phone:($('capPhone')||{}).value?.trim()||'',
     promise_text:($('capPromise')||{}).value?.trim()||'',
     deadline_local:($('capWhen')||{}).value||'',
     kind:(_capPreview&&_capPreview.kind)||''};
+  _lastCaptureBody={...body};
   try{
     const j=await (await fetch('/api/staff/promise-capture',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
@@ -2151,9 +2199,9 @@ async function confirmCapture(){
     await showPromises();refreshBadges();
     const slot=$('prConfirm');
     if(slot)slot.innerHTML=j.duplicate
-      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact promise for ${esc(j.customer_name)} (due ${esc(j.deadline_at_local||'')}) was already captured, so no duplicate was created. Promise Watch is guarding the original.</div>`
+      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact promise for ${esc(j.customer_name)} (due ${esc(j.deadline_at_local||'')}) was already captured, so no duplicate was created. Promise Watch is guarding the original.<div class="dup-actions"><button class="btn small ghost" onclick="confirmCapture(true)">Log anyway — it&rsquo;s a separate promise</button></div></div>`
       :`<div class="confirmbox">✅ <b>Promise captured</b> — ${esc(j.promise_text)} for ${esc(j.customer_name)}, owner ${esc(j.owner)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). Promise Watch is guarding it now.${j.escalated?' It was already overdue, so the manager was alerted right away — see the Alert Log.':''}</div>`;
-    toast('Promise captured — due '+(j.deadline_at_local||''));
+    toast(j.duplicate?'Already tracked — no duplicate created.':'Promise captured — due '+(j.deadline_at_local||''));
   }catch(e){toast('❌ '+e.message);}
 }
 
@@ -2384,12 +2432,31 @@ document.addEventListener('focusin',e=>{
     const p=$('pane-promises');if(p)p.classList.add('preview-open');
   }
 });
-async function addPromise(){
-  if(!validateForm([['prName','customer name'],['prPhone','customer phone'],
-      ['prText','promise text'],['prWhen','deadline date & time']],'prConfirm'))return;
-  const body={customer_name:$('prName').value.trim(),customer_phone:$('prPhone').value.trim(),
-    promise:$('prText').value.trim(),
-    deadline_local:$('prWhen').value||''};
+/* Nav auto-hide: scrolling down slides the nav away so it never
+   covers the text being read; scrolling up brings it back. */
+(function(){
+  let lastY=window.scrollY||0;
+  const nav=document.querySelector('.nav');
+  if(!nav)return;
+  window.addEventListener('scroll',()=>{
+    const y=window.scrollY||0;
+    if(y>140&&y>lastY+4)nav.classList.add('nav-hidden');
+    else if(y<lastY-4||y<=140)nav.classList.remove('nav-hidden');
+    lastY=y;
+  },{passive:true});
+})();
+let _lastPromiseBody=null;
+async function addPromise(force){
+  let body;
+  if(force&&_lastPromiseBody){body={..._lastPromiseBody,force:true};}
+  else{
+    if(!validateForm([['prName','customer name'],['prPhone','customer phone'],
+        ['prText','promise text'],['prWhen','deadline date & time']],'prConfirm'))return;
+    body={customer_name:$('prName').value.trim(),customer_phone:$('prPhone').value.trim(),
+      promise:$('prText').value.trim(),
+      deadline_local:$('prWhen').value||''};
+    _lastPromiseBody={...body};
+  }
   const j=await (await fetch('/api/promises',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
   if(!j.ok){const s=$('prConfirm');if(s)s.innerHTML=`<div class="formerr">⚠️ ${esc(j.error||'Could not log the promise.')}</div>`;return;}
   window._newPrId=j.id||null;
@@ -2397,7 +2464,7 @@ async function addPromise(){
   const slot=$('prConfirm');
   if(slot&&j.ok){
     slot.innerHTML=j.duplicate
-      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact promise for ${esc(body.customer_name||body.customer_phone)} (due ${esc(j.deadline_at_local||'')}) was already logged, so no duplicate was created. It is highlighted in the list below.</div>`
+      ?`<div class="confirmbox">✅ <b>Already tracked</b> — this exact promise for ${esc(body.customer_name||body.customer_phone)} (due ${esc(j.deadline_at_local||'')}) was already logged, so no duplicate was created. It is highlighted in the list below.<div class="dup-actions"><button class="btn small ghost" onclick="addPromise(true)">Log anyway — it&rsquo;s a separate promise</button></div></div>`
       :`<div class="confirmbox">✅ <b>Promise logged</b> — ${esc(body.customer_name||body.customer_phone)}, due ${esc(j.deadline_at_local||'')} (${esc(j.timezone||WS_TZ)}). It is highlighted in the list below.</div>`;
     toast(j.duplicate?'Already tracked — no duplicate created.':'Promise logged — due '+(j.deadline_at_local||''));
   }

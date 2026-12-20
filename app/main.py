@@ -91,6 +91,7 @@ class CallbackIn(BaseModel):
     topic: str = ""
     promised_in_hours: float = 2.0  # demo-friendly: hours from now (can be negative for overdue demo)
     promised_local: str = ""  # optional 'YYYY-MM-DDTHH:MM' in the workspace timezone
+    force: bool = False  # explicit "log anyway" past the duplicate guard
 
 
 class PromiseIn(BaseModel):
@@ -100,6 +101,7 @@ class PromiseIn(BaseModel):
     promise: str = ""
     deadline_in_days: float = 3.0
     deadline_local: str = ""  # optional 'YYYY-MM-DDTHH:MM' in the workspace timezone (time-of-day deadlines)
+    force: bool = False  # explicit "log anyway" past the duplicate guard
 
 
 @app.on_event("startup")
@@ -340,7 +342,8 @@ def create_callback(body: CallbackIn):
         promised_at = int(time.time() * 1000 + body.promised_in_hours * 3600 * 1000)
     cb_id, created = G.add_callback_ex(graph, body.customer_phone.strip(),
                                        body.customer_name.strip(),
-                                       body.staff.strip(), body.topic.strip(), promised_at)
+                                       body.staff.strip(), body.topic.strip(), promised_at,
+                                       force=body.force)
     resp = {"ok": True, "id": cb_id, "duplicate": not created,
             "promised_at_local": timeutil.fmt_ms(promised_at, _ws_tz()),
             "timezone": str(_ws_tz())}
@@ -419,7 +422,7 @@ def create_promise(body: PromiseIn):
     pr_id, created = G.add_promise_ex(graph, body.customer_phone.strip(),
                                       body.customer_name.strip(),
                                       body.staff.strip(), body.promise.strip(), deadline_at,
-                                      source="staff")
+                                      source="staff", force=body.force)
     resp = {"ok": True, "id": pr_id, "duplicate": not created,
             "deadline_at_local": timeutil.fmt_ms(deadline_at, _ws_tz()),
             "timezone": str(_ws_tz())}
@@ -754,6 +757,7 @@ class StaffCaptureIn(BaseModel):
     promise_text: str = ""
     deadline_local: str = ""   # 'YYYY-MM-DDTHH:MM' in the workspace timezone
     kind: str = ""             # 'callback' | 'promise' (from the preview)
+    force: bool = False        # explicit "log anyway" past the duplicate guard
 
 
 @app.get("/api/staff/context")
@@ -831,10 +835,12 @@ def staff_promise_capture(body: StaffCaptureIn):
     if kind == "callback":
         cb_id, cb_created = G.add_callback_ex(
             graph, customer_phone, customer_name, owner,
-            parsed["topic"] or "Callback promised by staff", deadline_ms)
+            parsed["topic"] or "Callback promised by staff", deadline_ms,
+            force=body.force)
         pr_id, pr_created = G.add_promise_ex(
             graph, customer_phone, customer_name, owner,
-            promise_text, deadline_ms, source="staff-chat", callback_id=cb_id)
+            promise_text, deadline_ms, source="staff-chat", callback_id=cb_id,
+            force=body.force)
         resp["callback_id"] = cb_id
         resp["id"] = pr_id
         resp["duplicate"] = not (cb_created or pr_created)
@@ -847,7 +853,7 @@ def staff_promise_capture(body: StaffCaptureIn):
     else:
         pr_id, pr_created = G.add_promise_ex(
             graph, customer_phone, customer_name, owner,
-            promise_text, deadline_ms, source="staff-chat")
+            promise_text, deadline_ms, source="staff-chat", force=body.force)
         resp["id"] = pr_id
         resp["duplicate"] = not pr_created
         if deadline_ms <= int(_t.time() * 1000):

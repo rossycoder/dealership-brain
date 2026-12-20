@@ -733,11 +733,14 @@ def _update_callback_topic(graph, cb_id, topic):
                 params={"id": cb_id, "topic": topic})
 
 
-def add_callback_ex(graph, customer_phone, customer_name, staff, topic, promised_at):
+def add_callback_ex(graph, customer_phone, customer_name, staff, topic, promised_at,
+                    force=False):
     """(callback_id, created). created=False means an identical open
-    callback already existed and was returned instead of duplicated."""
-    existing = find_open_callback(graph, customer_phone, customer_name,
-                                  topic, promised_at)
+    callback already existed and was returned instead of duplicated.
+    force=True is the user's explicit "log anyway" — a genuinely
+    separate commitment with the same wording and time."""
+    existing = None if force else find_open_callback(
+        graph, customer_phone, customer_name, topic, promised_at)
     if existing:
         if (_norm_commitment_text(existing.get("topic")) in _GENERIC_CALLBACK_TOPICS
                 and _norm_commitment_text(topic) not in _GENERIC_CALLBACK_TOPICS):
@@ -857,11 +860,13 @@ def promise_counts_from(promises):
 
 
 def add_promise_ex(graph, customer_phone, customer_name, staff, promise, deadline_at,
-                   source=None, callback_id=None):
+                   source=None, callback_id=None, force=False):
     """(promise_id, created). created=False means an identical open
-    promise already existed and was returned instead of duplicated."""
-    existing = find_open_promise(graph, customer_phone, customer_name,
-                                 promise, deadline_at, callback_id=callback_id)
+    promise already existed and was returned instead of duplicated.
+    force=True is the user's explicit "log anyway"."""
+    existing = None if force else find_open_promise(
+        graph, customer_phone, customer_name, promise, deadline_at,
+        callback_id=callback_id)
     if existing:
         return existing["id"], False
     if _is_memory(graph):
