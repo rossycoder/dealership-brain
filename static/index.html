@@ -555,6 +555,19 @@ table.cmp tr:last-child td{border-bottom:none}
 .pcol ul{margin:0;padding-left:17px}.pcol li{margin-bottom:5px}.pcol b{color:var(--txt)}
 .partner-ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;align-items:center}
 .partner-ctas .btn{text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+/* founder intro */
+.founder-block{display:flex;gap:16px;align-items:flex-start;border:1px solid var(--line);
+  border-radius:16px;padding:18px;background:rgba(6,11,26,.45);margin:4px 0 16px}
+.founder-ava{flex:none;width:72px;height:72px;border-radius:50%;background:var(--grad);
+  display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk';
+  font-size:30px;font-weight:700;color:#fff;box-shadow:0 8px 22px rgba(37,99,235,.35)}
+.founder-block h3{margin:2px 0 6px;font-size:16px}
+.founder-block p{margin:0;color:var(--dim);font-size:13.5px;line-height:1.65;max-width:760px}
+.founder-block p b{color:var(--txt)}
+.founder-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.founder-links a{color:#7dd3fc;font-size:13px;font-weight:600;text-decoration:none}
+.founder-links a:hover{text-decoration:underline}
+@media(max-width:560px){.founder-block{flex-direction:column;gap:12px}}
 /* pricing polish */
 .plan{border-radius:18px;padding:22px;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.015));position:relative}
 .plan.hot{border-color:rgba(56,189,248,.55);box-shadow:0 18px 44px rgba(37,99,235,.22);background:linear-gradient(180deg,rgba(37,99,235,.14),rgba(34,211,238,.04))}
@@ -1105,6 +1118,18 @@ table.cmp tr:last-child td{border-bottom:none}
       <h2>Built. Live. Looking for the operator who takes it to dealers.</h2>
       <p class="lede">Dealership Brain is a working product with a live demo — and no customers yet. That&rsquo;s the honest stage we&rsquo;re at, and it&rsquo;s exactly why we&rsquo;re looking for a founding partner now, before the first pilots.</p>
     </div>
+    <div class="founder-block">
+      <div class="founder-ava" aria-hidden="true">R</div>
+      <div>
+        <h3>Who you&rsquo;d be partnering with</h3>
+        <p><b>I&rsquo;m Rozeena</b> — a full-stack developer in Skardu, Pakistan, and the founder of GearShift Digital. I built Dealership Brain after seeing the same failure repeat at dealerships: a salesperson promises a callback, the shift ends, and the promise dies with it. The product is live and you can break it yourself in the demo above. I own the product and the build, and I support every pilot personally. I&rsquo;m looking for a partner who knows dealers.</p>
+        <div class="founder-links">
+          <a href="https://www.linkedin.com/in/rozeena-rozeena-3b645843b" target="_blank" rel="noopener">LinkedIn</a>
+          <a href="https://github.com/rossycoder" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://rossycoder.github.io/gearshift-digital/" target="_blank" rel="noopener">GearShift Digital</a>
+        </div>
+      </div>
+    </div>
     <div class="partner-grid">
       <div class="pcol">
         <h3>Who fits</h3>
@@ -1123,11 +1148,13 @@ table.cmp tr:last-child td{border-bottom:none}
         </ul>
       </div>
       <div class="pcol">
-        <h3>How it works</h3>
+        <h3>The offer, plainly</h3>
         <ul>
-          <li>Start with a <b>60–90 day founding-partner trial</b>: bring dealer conversations, we run pilots together</li>
-          <li><b>Equity with vesting</b> after a successful trial — terms in writing before anyone commits</li>
-          <li>No salary at this stage. This is a founding role, not a job posting</li>
+          <li><b>Trial first:</b> 60–90 days working together — you open dealer conversations and run demos; the founder handles product, support, and every technical follow-up</li>
+          <li><b>Time:</b> about <b>10–15 hours a week</b> during the trial</li>
+          <li><b>Equity:</b> <b>20–35%</b> for the founding partner, 4-year vesting with a 1-year cliff — vesting starts only after a successful trial, under a written agreement</li>
+          <li><b>Trial success:</b> at least <b>10 real dealer conversations and 2 dealerships running a pilot</b> by day 90. Hit that and we sign; miss it and we part with no hard feelings and no strings</li>
+          <li><b>Pay:</b> no salary during the trial — stated plainly so nobody is surprised. First revenue covers costs, then pays us</li>
         </ul>
       </div>
     </div>
