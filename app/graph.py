@@ -603,6 +603,20 @@ def _customer_key(phone, name):
     return "n:" + _norm_commitment_text(name)
 
 
+def _same_customer(a_phone, a_name, b_phone, b_name):
+    """Same customer across entry paths: phones decide when both are
+    present; otherwise a matching name counts (the form path carries a
+    phone, quick capture often does not — keying on phone alone let
+    the same commitment slip past the duplicate guard)."""
+    pa = "".join(ch for ch in str(a_phone or "") if ch.isdigit())
+    pb = "".join(ch for ch in str(b_phone or "") if ch.isdigit())
+    if pa and pb:
+        return pa == pb
+    na = _norm_commitment_text(a_name)
+    nb = _norm_commitment_text(b_name)
+    return bool(na) and na == nb
+
+
 def _deadlines_match(a, b):
     import time as _t
     a, b = int(a or 0), int(b or 0)
@@ -634,11 +648,12 @@ def _callback_topics_match(a, b):
 def find_open_callback(graph, customer_phone, customer_name, topic, promised_at):
     """The existing OPEN callback identical to the one about to be
     created (same customer, same topic, same deadline), or None."""
-    key = _customer_key(customer_phone, customer_name)
     for c in list_callbacks(graph):
         if c.get("status") == "done":
             continue
-        if _customer_key(c.get("customer_phone"), c.get("customer_name")) != key:
+        if not _same_customer(c.get("customer_phone"),
+                              c.get("customer_name"),
+                              customer_phone, customer_name):
             continue
         if not _callback_topics_match(c.get("topic"), topic):
             continue
@@ -659,17 +674,50 @@ def find_open_promise(graph, customer_phone, customer_name, promise, deadline_at
         for p in promises:
             if p.get("status") != "done" and p.get("callback_id") == callback_id:
                 return p
-    key = _customer_key(customer_phone, customer_name)
     text = _norm_commitment_text(promise)
     for p in promises:
         if p.get("status") == "done":
             continue
-        if _customer_key(p.get("customer_phone"), p.get("customer_name")) != key:
+        if not _same_customer(p.get("customer_phone"),
+                              p.get("customer_name"),
+                              customer_phone, customer_name):
             continue
         if _norm_commitment_text(p.get("promise")) != text:
             continue
         if _deadlines_match(p.get("deadline_at"), deadline_at):
             return p
+    # Cross-wording guard: the same commitment logged through a different
+    # path carries different wording ("Send the price sheet" via the form
+    # vs "I'll send Test Dup the price sheet tomorrow" via quick capture)
+    # and used to slip past as a second copy. Same customer + same
+    # deadline + strongly overlapping wording counts as the same promise.
+    _stop = {"the", "a", "an", "for", "to", "i", "ll", "will", "we",
+             "tomorrow", "today", "tonight", "by", "at", "on", "in",
+             "please", "customer"}
+    _name_tokens = set(_norm_commitment_text(customer_name or "").split())
+
+    def _content_tokens(s):
+        return {t for t in _norm_commitment_text(s).split()
+                if t not in _stop and t not in _name_tokens}
+
+    new_tokens = _content_tokens(promise)
+    if len(new_tokens) >= 2:
+        for p in promises:
+            if p.get("status") == "done":
+                continue
+            if not _same_customer(p.get("customer_phone"),
+                                  p.get("customer_name"),
+                                  customer_phone, customer_name):
+                continue
+            if not _deadlines_match(p.get("deadline_at"), deadline_at):
+                continue
+            old_tokens = _content_tokens(p.get("promise"))
+            if len(old_tokens) < 2:
+                continue
+            overlap = len(new_tokens & old_tokens)
+            union = len(new_tokens | old_tokens)
+            if union and overlap >= 2 and overlap / union >= 0.5:
+                return p
     return None
 
 

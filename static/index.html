@@ -83,10 +83,11 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .card-h h3{margin:0;font-size:14px;letter-spacing:.4px;text-transform:uppercase;color:var(--dim)}
 .card-h h3 .sg{color:var(--txt)}
 /* ---------- chat ---------- */
-#chat{height:430px;overflow-y:auto;overflow-x:hidden;padding:18px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth;min-width:0}
+#chat{height:430px;overflow-y:auto;overflow-x:hidden;padding:18px 18px 24px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth;min-width:0}
 #chat::-webkit-scrollbar,.scroll::-webkit-scrollbar{width:8px}
 #chat::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px}
-.msg{max-width:82%;min-width:0;padding:11px 15px;border-radius:15px;font-size:14px;line-height:1.55;animation:pop .3s ease both;word-wrap:break-word;overflow-wrap:anywhere}
+.msg{max-width:82%;min-width:0;padding:11px 15px;border-radius:15px;font-size:14px;line-height:1.55;animation:pop .3s ease both;word-wrap:break-word;overflow-wrap:anywhere;flex:none}
+.msg-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .msg.user{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:5px;
   box-shadow:0 6px 20px rgba(37,99,235,.3)}
 .msg.bot{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:5px}
@@ -102,7 +103,7 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .typing span{width:7px;height:7px;border-radius:50%;background:var(--cy);animation:tp 1.2s infinite}
 .typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
 /* chips */
-.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 18px 8px;border-top:1px solid var(--line);background:rgba(0,0,0,.12)}
 .chip{font-size:12.5px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);
   color:var(--dim);cursor:pointer;transition:.2s}
 .chip:hover{border-color:var(--vio);color:var(--txt);transform:translateY(-1px)}
@@ -159,6 +160,10 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .quickbtn:hover{border-color:var(--cy);color:#fff;background:rgba(34,211,238,.14)}
 .watchbar.highlight{box-shadow:0 0 0 2px rgba(34,211,238,.35),0 0 22px rgba(34,211,238,.12)}
 .pane{padding:14px 18px 18px;max-height:330px;overflow-y:auto;overflow-x:hidden;display:none;min-width:0}
+/* The promises pane carries two capture forms; at 330px the staff
+   form's action bar sat below the fold and read as cut off. Taller
+   default so the sticky Log/Cancel bar is visible at rest. */
+#pane-promises{max-height:480px}
 .pane.on{display:block;animation:fade .3s ease}
 pre.trace{background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:11.5px;
   line-height:1.6;color:#93c5fd;white-space:pre-wrap;word-break:break-word;margin:0;font-family:ui-monospace,Menlo,monospace}
@@ -651,6 +656,8 @@ table.cmp tr:last-child td{border-bottom:none}
   .formgrid:has(>.cap-actions){padding-bottom:168px}
   .formgrid:has(>.cap-actions)>label{scroll-margin-bottom:176px}
   .pane.preview-open{max-height:84dvh}
+  #pane-promises{max-height:58dvh}
+  #pane-promises.preview-open{max-height:84dvh}
 }
 /* Form validation: missing fields are named inline and outlined —
    an empty form can never create a nameless entry. */
@@ -915,7 +922,7 @@ table.cmp tr:last-child td{border-bottom:none}
           <div class="tab more-tab" onclick="tab('trace',this)" data-tab="trace" data-role="manager">Activity</div>
           <div class="tab more-tab" onclick="tab('service',this)" data-tab="service" data-role="manager">Service</div>
           <div class="tab more-tab" onclick="tab('churn',this)" data-tab="churn" data-role="manager">At-risk customers</div>
-          <div class="tab more-tab" onclick="tab('graph',this)" data-tab="graph" data-role="manager">Customer Memory</div>
+          <div class="tab more-tab" onclick="tab('graph',this)" data-tab="graph" data-role="manager">Memory Stats</div>
           <div class="tab more-tab" onclick="tab('map',this)" data-tab="map" data-role="manager">Connections</div>
           <div class="tab more-tab" onclick="tab('match',this)" data-tab="match" data-role="manager">Smart Match</div>
           <div class="tab more-tab" onclick="tab('team',this)" data-tab="team" data-role="manager">Staff leaderboard</div>
@@ -1471,11 +1478,30 @@ function setRole(r){
   toast(r==='customer'?'Customer view — chat, trade-in, test drives, finance':'Manager view — promises, callbacks and alerts');
 }
 
-function addMsg(cls,who,html,tags){
+function addMsg(cls,who,html,tags,actions){
   const d=document.createElement('div');d.className='msg '+cls;
   d.innerHTML=`<div class="who">${who}</div><div>${html}</div>`+
-    (tags&&tags.length?`<div class="meta">${tags.map(t=>`<span class="tag ${t.c||''}">${esc(t.t)}</span>`).join('')}</div>`:'');
+    (tags&&tags.length?`<div class="meta">${tags.map(t=>`<span class="tag ${t.c||''}">${esc(t.t)}</span>`).join('')}</div>`:'')+
+    (actions&&actions.length?`<div class="msg-actions">${actions.map(a=>`<button class="mini" type="button" onclick="${a.onclick}">${esc(a.label)}</button>`).join('')}</div>`:'');
   chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;
+}
+/* A staff promise typed into the chat: one tap carries it into the
+   Promise Tracker capture preview, prefilled with the chat customer —
+   the human still confirms before anything is saved. */
+let _staffPromiseOffer=null;
+async function logChatPromise(){
+  const offer=_staffPromiseOffer;if(!offer)return;
+  setRole('manager');
+  goTab('promises');
+  await showPromises();
+  const t=$('capText');if(t)t.value=offer.text;
+  await capturePromise();
+  const n=$('capName');if(n&&!n.value&&offer.name)n.value=offer.name;
+  const p=$('capPhone');if(p&&!p.value&&offer.phone)p.value=offer.phone;
+  const pr=$('capPromise');
+  if(pr&&offer.name&&/^call the customer back/i.test(pr.value))
+    pr.value='Call back '+offer.name;
+  const box=$('capOut');if(box)box.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 /* Minimal markdown renderer for assistant replies: tables, bold, bullets, newlines.
    Fixes the "raw | pipes |" bug — LLM tables now render as real HTML tables. */
@@ -1544,8 +1570,16 @@ async function send(){
     if(j.timezone)WS_TZ=j.timezone;
     const tags=[{t:j.returning_customer?'Returning customer':'New customer',c:j.returning_customer?'g':''}];
     if(j.context_used&&j.context_used.promise_id)tags.push({t:'Promise tracked',c:'g'});
+    let actions=null;
+    if(j.intent==='staff_promise'&&j.context_used){
+      _staffPromiseOffer={text:j.context_used.staff_promise_text||message,
+        name:j.context_used.customer_name||name,
+        phone:j.context_used.customer_phone||phone};
+      actions=[{label:'📌 Log this promise',onclick:'logChatPromise()'}];
+      tags.push({t:'Staff promise spotted',c:'v'});
+    }
     addMsg('bot',esc(agentLabel(j.agent)),
-      md2html(stripRawIds(j.reply||'(no reply)')),tags);
+      md2html(stripRawIds(j.reply||'(no reply)')),tags,actions);
     const pairs=[['Assistant',agentLabel(j.agent)],
       ['Customer',j.returning_customer?'Returning — past conversations found':'New — no prior conversations']];
     if(j.context_used&&j.context_used.callback_id)
@@ -1621,14 +1655,27 @@ async function showChurn(){
   }catch(e){b.textContent='Failed: '+e.message;toast('At-risk report failed: '+e.message);}
 }
 async function showStats(){
-  goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading customer memory…';
+  goTab('graph');const b=$('graphBody');b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading memory stats…';
   try{
     const j=await (await fetch('/api/graph/stats')).json();
-    setTrace('Customer Memory',[['Source','Live totals from customer records']]);
-    const rows=Object.entries(j.counts||{}).sort((a,b2)=>b2[1]-a[1]);
-    b.innerHTML=rows.length?rows.map(([k,v])=>`<div class="kv"><span>${esc(memoryLabel(k))}</span><b>${v}</b></div>`).join('')
-      :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>';
-  }catch(e){b.textContent='Failed: '+e.message;toast('Customer Memory check failed: '+e.message);}
+    setTrace('Memory Stats',[['Source','Live totals from customer records']]);
+    const counts=j.counts||{};
+    const rows=Object.entries(counts).sort((a,b2)=>b2[1]-a[1]);
+    /* Plain-language summary first — the numbers below are the proof,
+       not the whole story. */
+    const pick=(...keys)=>{for(const k of keys){if(counts[k]!==undefined)return counts[k];}return null;};
+    const customers=pick('Customer','customers','Customers');
+    const chats=pick('Conversation','conversations','Chats');
+    const promisesN=pick('Promise','promises','Promises');
+    const callbacksN=pick('Callback','callbacks','Callbacks');
+    const bits=[];
+    if(customers!==null)bits.push(`remembers <b>${customers} customer${customers===1?'':'s'}</b>`);
+    if(chats!==null)bits.push(`across <b>${chats} conversation${chats===1?'':'s'}</b>`);
+    if(promisesN!==null||callbacksN!==null)bits.push(`with <b>${promisesN??0} promise${promisesN===1?'':'s'}</b> and <b>${callbacksN??0} callback${callbacksN===1?'':'s'}</b> on record`);
+    const summary=bits.length?`<div class="confirmbox" style="margin-bottom:12px">🧠 The brain ${bits.join(' ')}. Open <b>Customer Notes</b> to see what it knows about one customer in plain words.</div>`:'';
+    b.innerHTML=summary+(rows.length?rows.map(([k,v])=>`<div class="kv"><span>${esc(memoryLabel(k))}</span><b>${v}</b></div>`).join('')
+      :'<div style="color:var(--dim)">Nothing remembered yet — press “Reset demo data”.</div>');
+  }catch(e){b.textContent='Failed: '+e.message;toast('Memory Stats check failed: '+e.message);}
 }
 /* Two-step inline confirm (no native confirm() dialog — browser
    automation auto-dismisses native dialogs, which silently aborted
@@ -2217,7 +2264,10 @@ async function showPromises(){
       <label style="margin-top:2px">Deadline — date &amp; time (${zoneAbbr()||WS_TZ})</label>
       <input id="prWhen" type="datetime-local" value="${localInputValue(Date.now()+24*3600*1000).slice(0,11)}10:00" onclick="this.showPicker&&this.showPicker()">
       ${quickTimeButtons('prWhen')}
-      <button class="btn ghost" onclick="addPromise()">+ Log promise</button>
+      <div class="cap-actions">
+        <button class="btn" type="button" onclick="addPromise()">+ Log promise</button>
+        <button class="btn ghost" type="button" onclick="clearPromiseForm()">Cancel</button>
+      </div>
     </div><div id="prConfirm"></div>`;
     const pc=j.counts||{overdue:rows.filter(p=>p.overdue&&p.status!=='done').length,due_soon:0,ok:0,done:0};
     const prStats=`<div class="statgrid" style="grid-template-columns:1fr 1fr 1fr">
@@ -2293,6 +2343,20 @@ async function runPromiseWatch(){
     slot=$('watchOut');if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
   }
 }
+function clearPromiseForm(){
+  ['prName','prPhone','prText'].forEach(id=>{const e=$(id);if(e){e.value='';e.classList.remove('field-err');}});
+  const w=$('prWhen');
+  if(w)w.value=localInputValue(Date.now()+24*3600*1000).slice(0,11)+'10:00';
+  const s=$('prConfirm');if(s)s.innerHTML='';
+  const p=$('pane-promises');if(p)p.classList.remove('preview-open');
+}
+/* Staff form fields expand the pane like the capture preview does,
+   so fields + the sticky Log/Cancel bar are all in view while typing. */
+document.addEventListener('focusin',e=>{
+  if(['prName','prPhone','prText','prWhen'].includes(e.target.id)){
+    const p=$('pane-promises');if(p)p.classList.add('preview-open');
+  }
+});
 async function addPromise(){
   if(!validateForm([['prName','customer name'],['prPhone','customer phone'],
       ['prText','promise text'],['prWhen','deadline date & time']],'prConfirm'))return;
@@ -2681,10 +2745,14 @@ async function showMemory(phone){
     if(!r.ok||j.error){box.innerHTML=`<div style="color:var(--bad)">${esc(j.error||'not found')}: ${esc(ph)}</div>`;return;}
     const c=j.customer||{};
     const vlist=(arr)=>arr.length?arr.map(v=>`${v.year} ${v.make} ${v.model} ($${(v.price||0).toLocaleString()} · ${(v.mileage||0).toLocaleString()} mi · ${v.title_status||''} title)`).join('<br>'):'—';
+    const pendingCount=(j.pending_promises||[]).length+(j.pending_callbacks||[]).length;
+    const topVehicle=((j.vehicles.interested_in||[])[0])||((j.vehicles.viewed||[])[0])||null;
+    const summaryLine=`${esc(c.name||ph)} is a ${esc(segmentLabel(c.segment))} customer${c.budget?` with a $${Number(c.budget).toLocaleString()} budget`:''}${topVehicle?`, most interested in the ${esc(`${topVehicle.year} ${topVehicle.make} ${topVehicle.model}`)}`:''}. ${pendingCount?`${pendingCount} commitment${pendingCount===1?' is':'s are'} currently being watched for them.`:'No open commitments right now.'}`;
     box.innerHTML=`
       <div class="emibox">
         <div class="big" style="font-size:20px">${esc(c.name||ph)}</div>
         <div class="sub">📱 ${esc(c.phone||'')} · budget $${(c.budget||0).toLocaleString()} · customer type: ${esc(segmentLabel(c.segment))}</div>
+        <div class="sub" style="margin-top:6px;color:var(--txt)">🧠 ${summaryLine}</div>
       </div>
       <div class="memsec">🚗 Vehicles</div>
       <div class="kv"><span>Interested in</span><b style="text-align:right">${vlist(j.vehicles.interested_in||[])}</b></div>
@@ -2853,8 +2921,14 @@ function switchAuth(mode){
       var detected = '';
       try { detected = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e) {}
       var zones = (typeof TZ_OPTIONS !== 'undefined' ? TZ_OPTIONS.slice() : ['America/New_York']);
-      if (detected && zones.indexOf(detected) === -1) zones.unshift(detected);
-      sel.innerHTML = zones.map(function(t){ return '<option value="' + t + '"' + (t === detected ? ' selected' : '') + '>' + t.replace('_',' ') + '</option>'; }).join('');
+      if (detected && zones.indexOf(detected) === -1) zones.push(detected);
+      /* Default to the visitor's zone only inside the US/Canada market
+         this product serves; anyone else starts on Eastern so the
+         form never opens on a far-away default. Their own zone stays
+         in the list, one tap away. */
+      var inMarket = detected.indexOf('America/') === 0 || detected === 'Pacific/Honolulu';
+      var chosen = (inMarket && zones.indexOf(detected) !== -1) ? detected : 'America/New_York';
+      sel.innerHTML = zones.map(function(t){ return '<option value="' + t + '"' + (t === chosen ? ' selected' : '') + '>' + t.replace('_',' ') + '</option>'; }).join('');
     }
   }
   document.getElementById('authSubmit').textContent = mode === 'signup' ? 'Create my workspace' : 'Login';

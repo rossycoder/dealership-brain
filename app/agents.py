@@ -647,6 +647,27 @@ def _detect_callback(message: str, tz=None):
     return None
 
 
+# Staff-commitment phrasing: first-person team promises ("I'll call you
+# back", "we'll send you", "I'll get back to you"). Deliberately narrow —
+# customer buying intent ("I'll take the red one") and customer complaints
+# ("you said you'd call me") must NOT match: only team verbs aimed at the
+# customer count.
+_STAFF_COMMITMENT_RE = _re.compile(
+    r"\b(?:i'll|i\s+will|we'll|we\s+will|i'm\s+going\s+to|"
+    r"we're\s+going\s+to|i\s+promise\s+to|we\s+promise\s+to)\s+"
+    r"(?:call\s+you(?:\s+back)?|send\s+you|email\s+you|text\s+you|"
+    r"get\s+back\s+to\s+you|follow\s+up(?:\s+with\s+you)?|"
+    r"let\s+you\s+know|have\s+(?:it|that|this)\s+ready|"
+    r"check\s+on\s+(?:it|that|this)|bring\s+you|ship\s+you|"
+    r"call\s+you\s+tomorrow|ring\s+you)\b",
+    _re.I)
+
+
+def _detect_staff_commitment(message: str) -> bool:
+    """True when the message is a team member's promise to the customer."""
+    return bool(_STAFF_COMMITMENT_RE.search(message or ""))
+
+
 def _callback_topic(message: str) -> str | None:
     """Short topic from an 'about …' phrase: '…about the SUV, my name is…'
     -> 'the SUV'. None when the message names no topic."""
@@ -680,6 +701,7 @@ _STAFF_NAME_PATTERNS = [
     _re.compile(rf"\b(?i:call)\s+({_NAME_TOKEN})\s+(?i:back)\b"),
     _re.compile(rf"\b(?i:promis\w*)\s+({_NAME_TOKEN})\b"),
     _re.compile(rf"\b(?i:tell|told)\s+({_NAME_TOKEN})\b"),
+    _re.compile(rf"\b(?i:send|email|text|give|ship|bring)\s+({_NAME_TOKEN})\b"),
     _re.compile(rf"\b(?i:for)\s+({_NAME_TOKEN})\b"),
     _re.compile(rf"\b({_NAME_TOKEN})'s\b"),
 ]
@@ -751,7 +773,8 @@ def _staff_promise_text(text: str, customer_name: str | None,
         thing = m.group(1).strip().rstrip(".")
         thing = thing[0].upper() + thing[1:]
         return f"{thing} for {customer_name}" if customer_name else thing
-    cleaned = _re.sub(r"^\s*(?i:i\s+)?(?i:promised|promise|told|said|will|'ll)\b\s*",
+    cleaned = _re.sub(r"^\s*(?i:i'll|i\s+will|we'll|we\s+will|"
+                      r"i\s+)?(?i:promised|promise|told|said|will|'ll)?\b\s*",
                       "", text.strip()).rstrip(".")
     # "Told Emily her bumper repair will be done by tomorrow 9 AM" ->
     # drop the leading name and the trailing time phrase.
@@ -759,7 +782,14 @@ def _staff_promise_text(text: str, customer_name: str | None,
         first = customer_name.split()[0]
         cleaned = _re.sub(rf"^{_re.escape(first)}\b\s*(?i:that\s+)?", "",
                           cleaned)
+        # "send Test Dup the price sheet" -> "send the price sheet":
+        # the customer is named on the record itself, not in the wording.
+        cleaned = _re.sub(rf"\b{_re.escape(customer_name)}\b\s*", "",
+                          cleaned, flags=_re.I)
     cleaned = _re.sub(r"\s+(?i:by|at)\s+.*$", "", cleaned).strip()
+    cleaned = _re.sub(r"\s+(?i:tomorrow|today|tonight)\b.*$", "",
+                      cleaned).strip()
+    cleaned = _re.sub(r"\s{2,}", " ", cleaned)
     return (cleaned[0].upper() + cleaned[1:])[:120] if cleaned else "Follow up with customer"
 
 
@@ -904,6 +934,44 @@ def handle_message(graph, phone: str, name: str, message: str,
                                "tracked as a promise in the Promise tracker"])
                              + ([f"requested time had passed — explained the "
                                  f"roll to {when_label}"] if roll_note else []),
+            "returning_customer": returning,
+            "lang": lang,
+            "timezone": str(tz),
+        }
+
+    # Staff-commitment offer BEFORE triage: a team member's promise typed
+    # into the chat ("I'll call you back at 3", "I'll send you the price
+    # sheet tomorrow") is the product's core case, but the customer
+    # callback detector above does not match staff phrasing — it fell
+    # through to a generic reply and nothing was logged (review
+    # 2026-12-20). Offer to log it as a tracked promise; a human
+    # confirms in the Promise Tracker preview, so nothing is saved
+    # from the chat alone.
+    if _detect_staff_commitment(message):
+        if lang == "ur":
+            reply = ("Ye hamari team ka wada lagta hai. Neeche wala button "
+                     "dabayein — ye Promise Tracker me darj ho jayega aur "
+                     "Promise Watch is ki deadline ki nigrani karega.")
+        else:
+            reply = ("That sounds like a promise from our team. Tap "
+                     "\"Log this promise\" below and I'll put it in the "
+                     "Promise Tracker, where Promise Watch guards the "
+                     "deadline — you'll confirm the details before "
+                     "anything is saved.")
+        G.record_conversation(graph, phone, display_name,
+                              summary=message[:140],
+                              intent="staff_promise_offer")
+        return {
+            "intent": "staff_promise",
+            "triage_provider": "heuristic",
+            "agent": "callback",
+            "reply": reply,
+            "llm_provider": "heuristic",
+            "context_used": {"staff_promise_text": message,
+                             "customer_name": display_name,
+                             "customer_phone": phone,
+                             "timezone": str(tz)},
+            "actions_taken": ["offered to log the staff promise"],
             "returning_customer": returning,
             "lang": lang,
             "timezone": str(tz),
