@@ -619,20 +619,28 @@ table.cmp tr:last-child td{border-bottom:none}
 /* Quick-capture preview: Confirm/Cancel stay pinned to the bottom of
    the scrolling pane, always visible without hunting through an
    inner scroll. */
-.cap-actions{position:sticky;bottom:-2px;z-index:3;display:flex;gap:8px;flex-wrap:wrap;
-  margin-top:6px;padding:10px 0 4px;background:linear-gradient(180deg,rgba(10,19,41,0),#0a1329 38%);
+.cap-actions{position:sticky;bottom:0;z-index:3;display:flex;gap:8px;flex-wrap:wrap;
+  margin-top:14px;padding:12px 0 10px;background:#0a1329;
   border-top:1px solid rgba(125,211,252,.22)}
 .cap-actions .btn{flex:1 1 auto}
 .cap-actions .btn.ghost{flex:0 1 auto}
+/* Reserve space below the last fields so the pinned bar can never
+   cover them (e.g. "Promise owner") at any scroll position. */
+.formgrid:has(>.cap-actions){padding-bottom:88px}
+.formgrid:has(>.cap-actions)>label{scroll-margin-bottom:96px}
 @media(max-width:720px){
   .hero-oneliner{font-size:16px}
   .honesty-strip{font-size:12.5px;padding:11px 13px;gap:8px 14px}
   .honesty-strip .hs-item{flex:1 1 100%}
   .tab{min-height:54px}
   .tab .badge{font-size:9px;padding:2px 6px}
-  .cap-actions{bottom:-2px}
+  .cap-actions{bottom:0}
   .cap-actions .btn{flex:1 1 100%}
   .cap-actions .btn.ghost{flex:1 1 100%}
+  /* Buttons stack full-width on mobile, so the bar is taller —
+     reserve correspondingly more clearance below the fields. */
+  .formgrid:has(>.cap-actions){padding-bottom:168px}
+  .formgrid:has(>.cap-actions)>label{scroll-margin-bottom:176px}
 }
 /* Form validation: missing fields are named inline and outlined —
    an empty form can never create a nameless entry. */
@@ -1172,7 +1180,6 @@ table.cmp tr:last-child td{border-bottom:none}
         <a href="#mktFaq">FAQ</a>
         <a href="mailto:rozeena.careers031@gmail.com">rozeena.careers031@gmail.com</a>
         <a href="https://wa.me/923408276792" target="_blank" rel="noopener">WhatsApp</a>
-        <a href="#" onclick="openAuth('signup');return false;">Start free trial</a>
       </div>
       <div>
         <h4>Legal</h4>
@@ -1642,7 +1649,7 @@ async function reseed(){
        visitor-created CB-/PR- records, an empty Alert Log, and the
        timezone back to America/New_York. One retry if a stale
        serverless instance answered the first attempt. */
-    let clean=false;
+    let clean=false,lastPr=null,lastCb=null;
     for(let attempt=0;attempt<3&&!clean;attempt++){
       if(attempt)await new Promise(r=>setTimeout(r,600));
       const r=await (await fetch('/api/seed',{method:'POST'})).json();
@@ -1652,11 +1659,16 @@ async function reseed(){
         (await fetch('/api/callbacks')).json(),
         (await fetch('/api/alerts?limit=5')).json(),
         (await fetch('/api/status')).json()]);
+      lastPr=pr;lastCb=cb;
       const userMade=rows=>(rows||[]).some(x=>/^(CB|PR)-\d{10,}$/.test(x.id||''));
       clean=!userMade(pr.promises)&&!userMade(cb.callbacks)
         &&(al.alerts||[]).length===0&&st.timezone==='America/New_York';
       if(st.timezone)WS_TZ=st.timezone;
     }
+    /* Tab badges first, from the just-verified rows — the overdue
+       counts must read as the fresh seed immediately, not after a
+       panel happens to be opened. */
+    await refreshBadges(lastCb,lastPr);
     /* Clear every piece of per-visitor UI state and re-render all
        panes from the fresh seed — a reset that only refreshed the
        badges left stale rows on screen in this same browser. */
@@ -1669,7 +1681,7 @@ async function reseed(){
     await showPromises();await showCallbacks();await showAlerts();await showPilotReport();
     const activeEl=document.querySelector(`.tab[data-tab="${active}"]`);
     if(activeEl)tab(active,activeEl);
-    refreshBadges();
+    await refreshBadges();
     toast(clean?'Demo data reset — fresh Velocity Motors seed restored.'
                :'Reset sent, but earlier entries are still visible — please click Reset once more.');
   }catch(e){toast('Reset failed: '+e.message);}
@@ -1813,7 +1825,7 @@ async function sendCallbackAlert(id){
     if(!j.ok)throw new Error(j.error||'alert failed');
     if(slot)slot.innerHTML=alertResultHtml(j);
     toast(j.sent?'Escalation sent to the manager.':'Recovery draft ready — logged in the Alert log.');
-    refreshAlerts();
+    refreshAlerts();refreshBadges();
   }catch(e){
     if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
   }
@@ -1881,7 +1893,7 @@ async function approveDraft(id){
        body:JSON.stringify({approved_by:'Manager'})})).json();
     if(!j.ok)throw new Error(j.error||'approval failed');
     toast('Draft approved — you can send it now.');
-    showAlerts();
+    showAlerts();refreshBadges();
   }catch(e){toast('❌ '+e.message);}
 }
 async function sendDraft(id){
@@ -1895,7 +1907,7 @@ async function sendDraft(id){
     if(j.sent)toast('Recovery email sent ✓');
     else if(j.demo)toast('Demo: marked as would-send — no real email sent.');
     else if(!j.ok)throw new Error(j.error||'send failed');
-    showAlerts();
+    showAlerts();refreshBadges();
   }catch(e){
     if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
     showAlerts();
@@ -1936,11 +1948,14 @@ async function showAlerts(){
     }).join(''):'<div style="color:var(--dim)">No escalations logged yet. Trigger one from an overdue callback or promise (📢 Manager alert) — every escalation is recorded here with its recovery draft, even when no manager-alert channel is connected.</div>');
   }catch(e){b.textContent='Failed: '+e.message;}
 }
-async function refreshBadges(){
+async function refreshBadges(cbData,prData){
   try{
     /* Badges read the same totals the panes render — one source per
-       list, so no surface can show a different number. */
-    const [cb,pr]=await Promise.all([
+       list, so no surface can show a different number. Callers that
+       already hold fresh rows (e.g. Reset's verification fetch) pass
+       them in so the badges update in the same instant, with no
+       extra round-trip during which a stale count could linger. */
+    const [cb,pr]=(cbData&&prData)?[cbData,prData]:await Promise.all([
       (await fetch('/api/callbacks')).json(),
       (await fetch('/api/promises')).json()]);
     /* Badges name their scope: promises and callbacks are different
@@ -2288,7 +2303,7 @@ async function sendPromiseAlert(id){
     if(!j.ok)throw new Error(j.error||'alert failed');
     if(slot)slot.innerHTML=alertResultHtml(j);
     toast(j.sent?'Escalation sent to the manager.':'Recovery draft ready — logged in the Alert log.');
-    refreshAlerts();
+    refreshAlerts();refreshBadges();
   }catch(e){
     if(slot)slot.innerHTML=`<div class="alertbox">❌ ${esc(e.message)}</div>`;
   }
