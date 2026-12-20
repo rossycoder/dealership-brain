@@ -21,14 +21,17 @@
   --r:16px;
 }
 *{box-sizing:border-box}
-html,body{height:100%;overflow-x:hidden;overflow-x:clip}
+/* min-height, NOT height:100% — a 100%-tall body caps the sticky
+   nav's travel range at one viewport, so it scrolled away and
+   never stuck (root cause of the repeated nav-return failures). */
+html,body{min-height:100%;overflow-x:hidden;overflow-x:clip}
 body{
   margin:0; font-family:'Inter',system-ui,sans-serif; color:var(--txt);
   background:linear-gradient(180deg,#081026 0%, #060b1a 55%, #04060f 100%);
   min-height:100vh; min-height:100dvh;
 }
 h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
-.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 120px;position:relative;z-index:1}
+.wrap{max-width:1240px;margin:0 auto;padding:96px 20px 120px;position:relative;z-index:1}
 /* ---------- animated car background scene ---------- */
 .bg-scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .bg-glow{position:absolute;inset:0;background:
@@ -452,13 +455,17 @@ section[id],.mkt-sec[id]{scroll-margin-top:88px}
 .ic{width:16px;height:16px;flex:none;vertical-align:-3px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 /* sticky nav */
-.nav{position:sticky;top:12px;z-index:50;display:flex;align-items:center;gap:18px;
-  padding:10px 16px;border:1px solid var(--line);border-radius:16px;margin-bottom:16px;
-  background:rgba(8,15,34,.92);backdrop-filter:blur(14px);box-shadow:0 10px 34px rgba(0,0,0,.35);
-  transition:transform .28s ease}
-/* While scrolling down the nav slides away so it never sits on top
-   of the text being read; it returns the moment you scroll up. */
-.nav.nav-hidden{transform:translateY(-170%)}
+/* Fixed, not sticky: the nav lives inside .wrap, whose box ends
+   after the demo — a sticky nav there released after ~1000px and
+   scrolled away through the marketing sections (root cause of
+   the repeated "nav does not return" failures). Fixed keeps it
+   on screen at every scroll depth. Near-solid bar: page text
+   passes cleanly under it, never half-visible through a
+   translucent layer; sections carry scroll-margin-top so anchor
+   jumps land clear of the bar. */
+.nav{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(1200px,calc(100% - 40px));z-index:50;display:flex;align-items:center;gap:18px;
+  padding:10px 16px;border:1px solid var(--line);border-radius:16px;
+  background:rgba(8,15,34,.97);backdrop-filter:blur(14px);box-shadow:0 10px 34px rgba(0,0,0,.35)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--txt);font-family:'Space Grotesk';font-weight:700;font-size:16px;white-space:nowrap}
 .brand .logo{width:34px;height:34px;border-radius:10px;box-shadow:0 4px 16px rgba(37,99,235,.45)}
 .brand .logo svg{width:19px;height:19px}
@@ -2442,36 +2449,7 @@ document.addEventListener('focusin',e=>{
     const p=$('pane-promises');if(p)p.classList.add('preview-open');
   }
 });
-/* Nav auto-hide: scrolling down slides the nav away so it never
-   covers the text being read; any upward intent brings it back.
-   Three signals, because scroll mechanics vary (smooth wheel,
-   keyboard jumps, touch drags, programmatic scrolls):
-   1. cumulative scroll distance from the turning point
-      (down 60px hides, up 8px shows),
-   2. a wheel event with upward delta shows it immediately,
-   3. ArrowUp/PageUp keys show it immediately. */
-(function(){
-  const nav=document.querySelector('.nav');
-  if(!nav)return;
-  let hidden=false, refY=window.scrollY||0;
-  function show(){ if(hidden){nav.classList.remove('nav-hidden');hidden=false;} refY=window.scrollY||0; }
-  function hide(){ if(!hidden){nav.classList.add('nav-hidden');hidden=true;} refY=window.scrollY||0; }
-  window.addEventListener('scroll',()=>{
-    const y=window.scrollY||0;
-    if(y<=140){ show(); return; }
-    if(!hidden){
-      if(y<refY)refY=y;
-      if(y-refY>60)hide();
-    }else{
-      if(y>refY)refY=y;
-      if(refY-y>8)show();
-    }
-  },{passive:true});
-  window.addEventListener('wheel',e=>{ if(e.deltaY<0)show(); },{passive:true});
-  window.addEventListener('keydown',e=>{
-    if(e.key==='ArrowUp'||e.key==='PageUp')show();
-  });
-})();
+/* Nav is always visible (solid sticky bar) — no scroll-direction logic to fail. */
 let _lastPromiseBody=null;
 async function addPromise(force){
   let body;
