@@ -429,7 +429,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
 
 /* ================= PREMIUM REDESIGN (2026-12-18) ================= */
 :root{--faint:#8291b8; --acc:#38bdf8; --acc2:#2563eb; --card:#0a1329; --card2:#0d1834}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;scroll-padding-top:88px}
 section[id],.mkt-sec[id]{scroll-margin-top:88px}
 .ic{width:16px;height:16px;flex:none;vertical-align:-3px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -602,7 +602,12 @@ table.cmp tr:last-child td{border-bottom:none}
    three stacked notices). Every honesty fact stays, stated once. */
 .honesty-strip{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-start;margin:14px 0 2px;
   padding:13px 16px;border-radius:14px;border:1px solid rgba(251,191,36,.32);
-  background:rgba(251,191,36,.06);font-size:13px;line-height:1.6;color:#fde68a;max-width:980px}
+  /* Near-solid base under the amber tint: the animated background
+     scene scrolls behind this strip, and a translucent fill let
+     bright skyline/road shapes wash the text out at some scroll
+     positions. */
+  background:linear-gradient(rgba(251,191,36,.07),rgba(251,191,36,.07)),#0b1226;
+  font-size:13px;line-height:1.6;color:#fde68a;max-width:980px}
 .honesty-strip .hs-item{display:flex;gap:8px;align-items:flex-start;flex:1 1 260px;min-width:0}
 .honesty-strip .hs-item svg{flex:none;margin-top:2px;color:#fcd34d}
 .honesty-strip b{color:#fff7d6}
@@ -2152,11 +2157,16 @@ function updateTzHeader(){
 }
 async function saveTimezone(){
   const tz=($('tzSelect')||{}).value||'';
+  /* Immediate feedback replaces any previous toast at once, so a
+     quick switch back never leaves the old zone's toast on screen
+     while the save is in flight. */
+  toast('Saving timezone…');
   try{
     const j=await (await fetch('/api/workspace/timezone',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({timezone:tz})})).json();
     if(!j.ok)throw new Error(j.error||'could not save timezone');
     WS_TZ=j.timezone;
+    toast('Timezone saved — '+j.timezone);
     /* Re-render every time-bearing surface immediately — header label,
        tracker, SLA panel, alert log, pilot report — so the new zone is
        visible everywhere without a page reload. Settings renders last
@@ -2169,7 +2179,6 @@ async function saveTimezone(){
     await showSettings();
     const out=$('tzOut');
     if(out)out.innerHTML=`<div class="confirmbox">✅ Timezone set to <b>${esc(j.timezone)}</b> (${esc(zoneAbbr())}). ${esc(j.note||'')} All times now use it — check the Promise Tracker.</div>`;
-    toast('Timezone saved — '+j.timezone);
     refreshBadges();
   }catch(e){toast('❌ '+e.message);}
 }
