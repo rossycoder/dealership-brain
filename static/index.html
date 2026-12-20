@@ -2443,29 +2443,34 @@ document.addEventListener('focusin',e=>{
   }
 });
 /* Nav auto-hide: scrolling down slides the nav away so it never
-   covers the text being read; scrolling up brings it back.
-   Distance is measured cumulatively from the turning point, so a
-   slow, smooth upward scroll (many tiny scroll events) still
-   brings the nav back after ~24px — a per-event threshold missed
-   those and left the nav gone until a big jump. */
+   covers the text being read; any upward intent brings it back.
+   Three signals, because scroll mechanics vary (smooth wheel,
+   keyboard jumps, touch drags, programmatic scrolls):
+   1. cumulative scroll distance from the turning point
+      (down 60px hides, up 8px shows),
+   2. a wheel event with upward delta shows it immediately,
+   3. ArrowUp/PageUp keys show it immediately. */
 (function(){
   const nav=document.querySelector('.nav');
   if(!nav)return;
   let hidden=false, refY=window.scrollY||0;
+  function show(){ if(hidden){nav.classList.remove('nav-hidden');hidden=false;} refY=window.scrollY||0; }
+  function hide(){ if(!hidden){nav.classList.add('nav-hidden');hidden=true;} refY=window.scrollY||0; }
   window.addEventListener('scroll',()=>{
     const y=window.scrollY||0;
-    if(y<=140){
-      if(hidden){nav.classList.remove('nav-hidden');hidden=false;}
-      refY=y;return;
-    }
+    if(y<=140){ show(); return; }
     if(!hidden){
       if(y<refY)refY=y;
-      if(y-refY>28){nav.classList.add('nav-hidden');hidden=true;refY=y;}
+      if(y-refY>60)hide();
     }else{
       if(y>refY)refY=y;
-      if(refY-y>24){nav.classList.remove('nav-hidden');hidden=false;refY=y;}
+      if(refY-y>8)show();
     }
   },{passive:true});
+  window.addEventListener('wheel',e=>{ if(e.deltaY<0)show(); },{passive:true});
+  window.addEventListener('keydown',e=>{
+    if(e.key==='ArrowUp'||e.key==='PageUp')show();
+  });
 })();
 let _lastPromiseBody=null;
 async function addPromise(force){
