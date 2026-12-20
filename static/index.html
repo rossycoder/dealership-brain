@@ -31,7 +31,11 @@ body{
   min-height:100vh; min-height:100dvh;
 }
 h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
-.wrap{max-width:1240px;margin:0 auto;padding:96px 20px 120px;position:relative;z-index:1}
+/* z-index 3 (above .mkt-wrap's 1): the fixed nav lives in .wrap,
+   and at equal z-index the later .mkt-wrap painted its translucent
+   section backgrounds OVER the nav — the bar looked faded/smeared
+   at Pricing/FAQ depth. */
+.wrap{max-width:1240px;margin:0 auto;padding:96px 20px 120px;position:relative;z-index:3}
 /* ---------- animated car background scene ---------- */
 .bg-scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .bg-glow{position:absolute;inset:0;background:
@@ -57,7 +61,7 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 @keyframes floatup{0%{transform:translateY(0);opacity:0}15%{opacity:.55}100%{transform:translateY(-46vh);opacity:0}}
 /* ---------- header ---------- */
 .top{display:flex;align-items:center;gap:16px;padding:18px 22px;border:1px solid var(--line);
-  border-radius:20px;background:var(--panel);backdrop-filter:blur(12px);
+  border-radius:20px;background:var(--panel);
   animation:rise .6s ease both}
 .logo{width:52px;height:52px;border-radius:16px;background:var(--grad);display:grid;place-items:center;flex:none;
   box-shadow:0 8px 30px rgba(37,99,235,.4)}
@@ -80,7 +84,7 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;margin-top:16px}
 .grid>*{min-width:0}
 @media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(12px);
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
   animation:rise .6s .12s ease both;overflow:hidden;min-width:0}
 .card-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
 .card-h h3{margin:0;font-size:14px;letter-spacing:.4px;text-transform:uppercase;color:var(--dim)}
@@ -301,7 +305,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
 .mkt-hero{position:relative;margin:2px 0 16px;padding:30px 30px 24px;border-radius:20px;
   border:1px solid rgba(59,130,246,.35);overflow:hidden;
   background:linear-gradient(135deg, rgba(37,99,235,.16), rgba(34,211,238,.06) 55%, rgba(255,255,255,.03));
-  backdrop-filter:blur(12px);animation:rise .6s ease both}
+  animation:rise .6s ease both}
 .mkt-x{position:absolute;top:10px;right:12px;background:none;border:none;color:var(--dim);
   font-size:16px;cursor:pointer;padding:8px}
 .mkt-x:hover{color:var(--txt)}
@@ -317,7 +321,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
 .mkt-chip{font-size:12px;font-weight:600;padding:7px 13px;border-radius:999px;color:#dbeafe;
   background:rgba(6,11,26,.45);border:1px solid rgba(147,197,253,.28)}
 .mkt-sec{margin:18px 0 4px;padding:24px 26px;border-radius:20px;border:1px solid var(--line);
-  background:var(--panel);backdrop-filter:blur(12px);animation:rise .6s .1s ease both}
+  background:var(--panel);animation:rise .6s .1s ease both}
 .mkt-sec h2{margin:0 0 8px;font-size:clamp(20px,3vw,28px);line-height:1.25}
 .mkt-sec .lede{margin:0 0 18px;color:var(--dim);font-size:14.5px;line-height:1.6;max-width:780px}
 .mkt-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -463,9 +467,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
    passes cleanly under it, never half-visible through a
    translucent layer; sections carry scroll-margin-top so anchor
    jumps land clear of the bar. */
-.nav{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(1200px,calc(100% - 40px));z-index:50;display:flex;align-items:center;gap:18px;
+.nav{position:fixed;top:12px;left:0;right:0;margin:0 auto;width:min(1200px,calc(100% - 40px));z-index:50;display:flex;align-items:center;gap:18px;will-change:transform;
   padding:10px 16px;border:1px solid var(--line);border-radius:16px;
-  background:rgba(8,15,34,.97);backdrop-filter:blur(14px);box-shadow:0 10px 34px rgba(0,0,0,.35)}
+  /* Fully solid, no backdrop-filter: backdrop blur on a fixed bar
+     smears into an unreadable band in some renderers at deep
+     scroll positions. Solid paint cannot smear. */
+  background:#081026;box-shadow:0 10px 34px rgba(0,0,0,.35)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--txt);font-family:'Space Grotesk';font-weight:700;font-size:16px;white-space:nowrap}
 .brand .logo{width:34px;height:34px;border-radius:10px;box-shadow:0 4px 16px rgba(37,99,235,.45)}
 .brand .logo svg{width:19px;height:19px}
