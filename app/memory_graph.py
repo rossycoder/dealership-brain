@@ -644,11 +644,14 @@ class MemoryGraph:
     # -- alert log (audit trail for SLA escalations) --------------------------
 
     def record_alert(self, event, ref_id, customer_name, customer_phone, staff,
-                     reason, outcome, http_status=0, message="", recovery_draft=""):
+                     reason, outcome, http_status=0, message="", recovery_draft="",
+                     approval=None):
         """Persist one escalation attempt. event: 'promise_overdue' |
         'callback_overdue'. outcome: 'webhook_sent' | 'webhook_preview' |
         'webhook_failed'. recovery_draft: customer-facing draft the manager
-        approves before sending."""
+        approves before sending. approval: routing stamp (approver, named
+        backup, window) — mirrors app/graph.py."""
+        approval = approval or {}
         al_id = f"AL-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
         self._add_node("Alert", {"id": al_id, "event": event, "ref_id": ref_id,
                                  "customer_name": customer_name,
@@ -662,6 +665,13 @@ class MemoryGraph:
                                  "send_status": "not_sent", "sent_at": 0,
                                  "send_channel": "", "send_note": "",
                                  "customer_email": "",
+                                 "approver": approval.get("approver") or "",
+                                 "backup_approver": approval.get("backup_approver") or "",
+                                 "approval_window_min": approval.get("approval_window_min") or 0,
+                                 "approval_due_at": approval.get("approval_due_at") or 0,
+                                 "escalated_to_backup_at": 0,
+                                 "claimed_by": "", "claimed_at": 0,
+                                 "after_hours_held": approval.get("after_hours_held") or 0,
                                  "created_at": int(time.time() * 1000)})
         return al_id
 
@@ -701,6 +711,14 @@ class MemoryGraph:
             a.setdefault("send_channel", "")
             a.setdefault("send_note", "")
             a.setdefault("customer_email", "")
+            a.setdefault("approver", "")
+            a.setdefault("backup_approver", "")
+            a.setdefault("approval_window_min", 0)
+            a.setdefault("approval_due_at", 0)
+            a.setdefault("escalated_to_backup_at", 0)
+            a.setdefault("claimed_by", "")
+            a.setdefault("claimed_at", 0)
+            a.setdefault("after_hours_held", 0)
             out.append(a)
         out.sort(key=lambda a: a.get("created_at") or 0, reverse=True)
         return out[:limit]
@@ -854,6 +872,14 @@ class MemoryGraph:
         self._add_node("Staff", {"name": "Sarah Mitchell", "role": "sales_manager"})
         self._add_node("Staff", {"name": "Jake Turner", "role": "sales_agent"})
         self._add_node("Staff", {"name": "Ryan Brooks", "role": "service_advisor"})
+        # Backup approver: the desk person who is not in the deal,
+        # named at the start of the shift (operator rule).
+        self._add_node("Staff", {"name": "Mike Torres", "role": "used_car_manager"})
+        self._add_node("WorkspaceSettings",
+                       {"id": "settings", "manager_name": "Sarah Mitchell",
+                        "backup_approver": "Mike Torres",
+                        "after_hours_rule": "morning_owner",
+                        "after_hours_start": 20})
 
         for topic, content in [
             ("warranty", "All vehicles include a 3-year / 36,000-mile powertrain warranty. Extended warranty available up to 5 years."),

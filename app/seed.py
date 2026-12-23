@@ -45,7 +45,13 @@ def seed():
     graph.query("""
         CREATE (:Staff {name:'Sarah Mitchell', role:'sales_manager'}),
                (:Staff {name:'Jake Turner', role:'sales_agent'}),
-               (:Staff {name:'Ryan Brooks', role:'service_advisor'})
+               (:Staff {name:'Ryan Brooks', role:'service_advisor'}),
+               (:Staff {name:'Mike Torres', role:'used_car_manager'}),
+               (:WorkspaceSettings {id:'settings',
+                                    manager_name:'Sarah Mitchell',
+                                    backup_approver:'Mike Torres',
+                                    after_hours_rule:'morning_owner',
+                                    after_hours_start:20})
     """)
 
     # --- Policies (Company Brain knowledge) ---
@@ -233,6 +239,12 @@ def seed_workspace(graph, mode, dealer_name, owner_name):
     ]
     if mode == "memory":
         graph._add_node("Staff", {"name": owner_name or "Owner", "role": "owner"})
+        graph._add_node("WorkspaceSettings",
+                        {"id": "settings",
+                         "manager_name": owner_name or "Owner",
+                         "backup_approver": "",
+                         "after_hours_rule": "morning_owner",
+                         "after_hours_start": 20})
         for topic, content in policies:
             graph._add_node("Policy", {"topic": topic, "content": content})
         return
@@ -240,7 +252,11 @@ def seed_workspace(graph, mode, dealer_name, owner_name):
     def esc(s):
         return (s or "").replace("'", "\\'")
 
-    graph.query(f"CREATE (:Staff {{name:'{esc(owner_name or 'Owner')}', role:'owner'}})")
+    graph.query(f"CREATE (:Staff {{name:'{esc(owner_name or 'Owner')}', role:'owner'}}),"
+                f"(:WorkspaceSettings {{id:'settings',"
+                f"manager_name:'{esc(owner_name or 'Owner')}',"
+                f"backup_approver:'',after_hours_rule:'morning_owner',"
+                f"after_hours_start:20}})")
     creates = ",\n".join(
         f"(:Policy {{topic:'{t}', content:'{esc(c)}'}})" for t, c in policies)
     graph.query(f"CREATE {creates}")

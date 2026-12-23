@@ -738,9 +738,54 @@ def callback_alert(cb_id: str):
 @app.get("/api/alerts")
 def get_alerts(limit: int = 50):
     graph = _need_graph()
+    pending = G.pending_drafts(graph)
     return {"alerts": G.list_alerts(graph, max(1, min(int(limit), 200))),
+            # The manager seeing the pending draft matters more than the
+            # approval itself: count + list ride in every response.
+            "pending_drafts": {
+                "count": len(pending),
+                "items": [{"id": a["id"],
+                           "customer_name": a.get("customer_name"),
+                           "approver": a.get("approver") or "Manager",
+                           "backup_approver": a.get("backup_approver") or "",
+                           "approval_window_min":
+                               a.get("approval_window_min") or 0,
+                           "approval_due_at": a.get("approval_due_at") or 0,
+                           "escalated_to_backup_at":
+                               a.get("escalated_to_backup_at") or 0,
+                           "claimed_by": a.get("claimed_by") or "",
+                           "after_hours_held":
+                               a.get("after_hours_held") or 0}
+                          for a in pending]},
+            "settings": G.get_workspace_settings(graph),
             "email_channel": mailer.channel_name(),
             "workspace": _current_slug()}
+
+
+@app.post("/api/alerts/approval-sweep")
+def approval_sweep():
+    """Move recovery drafts whose manager approval window expired to the
+    named backup approver (15 min same-day promise, 30 next-day), or
+    hold them after hours per the workspace rule. Idempotent; every
+    move is written to the Alert Log."""
+    graph = _need_graph()
+    return {"ok": True, **G.approval_sweep(graph, tz=_ws_tz())}
+
+
+class ClaimIn(BaseModel):
+    claimed_by: str = ""
+
+
+@app.post("/api/alerts/{al_id}/claim")
+def claim_alert(al_id: str, body: ClaimIn):
+    """Ownership claim: whoever touches the draft owns it, by name, so
+    the customer is never double-texted."""
+    graph = _need_graph()
+    updated, err = G.claim_alert(graph, al_id, body.claimed_by)
+    if err:
+        code = 404 if err == "alert not found" else 409
+        return JSONResponse({"ok": False, "error": err}, status_code=code)
+    return {"ok": True, "alert": updated}
 
 
 # ---------------------------------------------------------------------------
@@ -902,6 +947,40 @@ def set_timezone(body: TimezoneIn):
 
 
 # ---------------------------------------------------------------------------
+# Approval settings — named manager, named backup, after-hours rule
+# ---------------------------------------------------------------------------
+
+class ApprovalSettingsIn(BaseModel):
+    manager_name: str = ""
+    backup_approver: str = ""
+    after_hours_rule: str = "morning_owner"  # | "backup_approves"
+    after_hours_start: int = 20
+
+
+@app.get("/api/workspace/settings")
+def get_settings():
+    graph = _need_graph()
+    return {"ok": True, "settings": G.get_workspace_settings(graph),
+            "staff": G.list_staff(graph), "workspace": _current_slug(),
+            "timezone": str(_ws_tz())}
+
+
+@app.post("/api/workspace/settings")
+def save_settings(body: ApprovalSettingsIn):
+    """Name the manager and the backup approver (the desk person not in
+    the deal, named at shift start) and pick the after-hours rule:
+    hold for the morning's first owner, or the backup approves that
+    night."""
+    graph = _need_graph()
+    settings = G.set_workspace_settings(graph, body.dict())
+    return {"ok": True, "settings": settings,
+            "note": ("Demo workspace: settings apply right away and "
+                     "reset with the demo data."
+                     if _current_slug() == "demo" else
+                     "Approval settings saved.")}
+
+
+# ---------------------------------------------------------------------------
 # Recovery draft approval + sending
 # ---------------------------------------------------------------------------
 
@@ -926,10 +1005,23 @@ def approve_alert(al_id: str, body: ApproveIn):
         return JSONResponse({"ok": False,
                              "error": "this alert has no recovery draft"},
                             status_code=400)
-    updated = G.update_alert(graph, al_id, {
+    approver_name = body.approved_by.strip() or "Manager"
+    claimed_by = (alert.get("claimed_by") or "").strip()
+    if claimed_by and claimed_by.lower() != approver_name.lower():
+        return JSONResponse(
+            {"ok": False,
+             "error": f"claimed by {claimed_by} — only {claimed_by} can "
+                      f"approve or send this draft"},
+            status_code=409)
+    fields = {
         "approval_status": "approved",
         "approved_at": int(_t.time() * 1000),
-        "approved_by": body.approved_by.strip() or "Manager"})
+        "approved_by": approver_name}
+    if not claimed_by:
+        # Whoever touches it owns it: approving claims the draft.
+        fields["claimed_by"] = approver_name
+        fields["claimed_at"] = int(_t.time() * 1000)
+    updated = G.update_alert(graph, al_id, fields)
     return {"ok": True, "alert": updated,
             "email_channel": mailer.channel_name(),
             "workspace": _current_slug()}
@@ -955,6 +1047,14 @@ def send_alert(al_id: str, body: SendIn):
             status_code=400)
     if alert.get("send_status") == "sent":
         return {"ok": True, "alert": alert, "already_sent": True}
+    claimed_by = (alert.get("claimed_by") or "").strip()
+    sender_name = body.sent_by.strip() or "Manager"
+    if claimed_by and claimed_by.lower() != sender_name.lower():
+        return JSONResponse(
+            {"ok": False,
+             "error": f"claimed by {claimed_by} — only {claimed_by} can "
+                      f"approve or send this draft"},
+            status_code=409)
     slug = _current_slug()
     if slug == "demo":
         updated = G.update_alert(graph, al_id, {

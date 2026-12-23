@@ -970,7 +970,7 @@ table.cmp tr:last-child td{border-bottom:none}
           <div class="tab core-tab on" onclick="tab('promises',this)" data-tab="promises" data-role="manager" data-core="manager">Promise Tracker <span id="prAlert"></span></div>
           <div class="tab core-tab" onclick="tab('callbacks',this)" data-tab="callbacks" data-role="manager" data-core="manager">Callback SLA <span id="cbAlert"></span></div>
           <div class="tab core-tab" onclick="tab('watch',this)" data-tab="watch" data-role="manager" data-core="manager">Promise Watch</div>
-          <div class="tab core-tab" onclick="tab('alerts',this)" data-tab="alerts" data-role="manager" data-core="manager">Alert Log</div>
+          <div class="tab core-tab" onclick="tab('alerts',this)" data-tab="alerts" data-role="manager" data-core="manager">Alert Log <span id="alAlert"></span></div>
           <div class="tab core-tab" onclick="tab('report',this)" data-tab="report" data-role="manager" data-core="manager">Pilot report</div>
           <button class="tab morebtn" id="moreTabsBtn" type="button" aria-expanded="false" onclick="toggleMoreTabs()">More tools ▾</button>
           <div class="tab more-tab" onclick="tab('trace',this)" data-tab="trace" data-role="manager">Activity</div>
@@ -1033,7 +1033,7 @@ table.cmp tr:last-child td{border-bottom:none}
       <div class="step">
         <div class="n">3</div>
         <h3>Promise Watch tracks it</h3>
-        <p>The deadline is watched, not remembered. The owner gets a <b>reminder before it&rsquo;s due</b>. Missed? The manager gets the escalation <b>plus a ready recovery draft</b> to approve and send.</p>
+        <p>The deadline is watched, not remembered. The owner gets a <b>reminder before it&rsquo;s due</b>. Missed? The manager gets the escalation <b>plus a ready recovery draft</b> — and if it is not approved in <b>15 minutes</b> (30 for a next-day promise), the draft moves to your <b>named backup approver</b>, the desk person not in the deal. Whoever claims it owns it by name, so the customer is never double-texted.</p>
         <div class="quote">3:05 PM — escalated, recovery draft ready for approval</div>
       </div>
       <div class="step">
@@ -1059,7 +1059,8 @@ table.cmp tr:last-child td{border-bottom:none}
           <tr><td>Captures the promise itself, with a timestamp</td><td class="us"><span class="yes">Yes</span> — from the conversation</td><td>Logs calls after the fact, if reps enter them</td><td>Answers questions; commitments aren&rsquo;t tracked</td></tr>
           <tr><td>Watches the deadline</td><td class="us"><span class="yes">Yes</span> — reminder before it&rsquo;s due</td><td><span class="part">Manual</span> tasks and lists</td><td><span class="no">No</span></td></tr>
           <tr><td>Escalates to the manager before it slips</td><td class="us"><span class="yes">Yes</span> — with the full record</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
-          <tr><td>Recovery draft ready to send</td><td class="us"><span class="yes">Yes</span> — manager approves, then sends by email</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
+          <tr><td>Named backup approver when the manager doesn&rsquo;t act</td><td class="us"><span class="yes">Yes</span> — draft moves after 15/30 min; claim puts a name on it</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
+          <tr><td>Recovery draft ready to send</td><td class="us"><span class="yes">Yes</span> — manager or backup approves, then sends by email</td><td><span class="no">No</span></td><td><span class="no">No</span></td></tr>
           <tr><td>Remembers the customer next visit</td><td class="us"><span class="yes">Yes</span> — vehicles, tickets, past promises</td><td><span class="yes">Yes</span> — if it was logged</td><td>Usually session-only</td></tr>
           <tr><td>Answers leads 24/7</td><td class="us"><span class="yes">Yes</span></td><td><span class="no">No</span> — it&rsquo;s a database, not a live assistant</td><td><span class="yes">Yes</span></td></tr>
           <tr><td>Price on the page, no sales call</td><td class="us"><span class="yes">Yes</span> — Care $600/mo</td><td>Usually quote-based</td><td>Varies</td></tr>
@@ -1099,7 +1100,7 @@ table.cmp tr:last-child td{border-bottom:none}
       <div class="toolcard">
         <div class="tic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9a6 6 0 0112 0c0 5 2 6 2 6H4s2-1 2-6zM10 19a2 2 0 004 0"/></svg></div>
         <h3>Alert log</h3>
-        <p>Every escalation recorded with its recovery draft. The manager approves it, then sends it by email — nothing reaches the customer without that approval.</p>
+        <p>Every escalation recorded with its recovery draft, always visible to the manager. Not approved in 15 minutes (30 for a next-day promise)? It moves to your named backup approver. After hours, you choose: hold it flagged for the morning&rsquo;s first owner, or let the backup approve that night. Nothing reaches the customer without approval.</p>
         <button class="mini" type="button" onclick="showAlerts();document.getElementById('demo').scrollIntoView({behavior:'smooth'})">Open in the demo</button>
       </div>
       <div class="toolcard">
@@ -1515,8 +1516,11 @@ async function showActivity(keepSummary){
     (al.alerts||[]).forEach(a=>{
       const kind=a.event==='callback_overdue'?'Missed callback escalated'
         :a.event==='promise_overdue'?'Broken promise escalated'
-        :a.event==='promise_reminder'?'Promise reminder logged':'Alert logged';
-      ev.push({t:a.created_at||0,ic:a.event==='promise_reminder'?'⏳':'🚨',
+        :a.event==='promise_reminder'?'Promise reminder logged'
+        :a.event==='approval_escalated'?'Draft moved to backup approver'
+        :a.event==='draft_claimed'?'Recovery draft claimed'
+        :a.event==='approval_held_after_hours'?'Approval held after hours':'Alert logged';
+      ev.push({t:a.created_at||0,ic:a.event==='promise_reminder'?'⏳':a.event==='approval_escalated'?'🔀':a.event==='draft_claimed'?'✋':a.event==='approval_held_after_hours'?'🌙':'🚨',
         tx:`<b>${kind}</b> — ${esc(a.customer_name||'')} · ${esc(cleanPromiseText(a.reason||''))}`});
       if(a.approved_at)
         ev.push({t:a.approved_at,ic:'✅',tx:`<b>Recovery draft approved</b> — ${esc(a.customer_name||'')} · by ${esc(a.approved_by||'Manager')}`});
@@ -1995,7 +1999,14 @@ function alertStatus(a){
     if(a.approval_status==='approved')
       return {cls:'due',text:a.send_status==='send_failed'?'Approved — send failed, try again':'Approved — not sent yet',
         sub:`approved by ${a.approved_by||'Manager'} · ${fmtWhen(a.approved_at)}`};
-    return {cls:'due',text:'Draft ready — waiting for manager approval',sub:''};
+    if(a.escalated_to_backup_at)
+      return {cls:'overdue',text:`With backup approver ${a.approver||''} — manager window passed`,
+        sub:`moved ${fmtWhen(a.escalated_to_backup_at)}${a.claimed_by?` · claimed by ${a.claimed_by}`:' · not claimed yet'}`};
+    if(a.after_hours_held)
+      return {cls:'due',text:'Draft ready — held after hours for the morning owner',
+        sub:`${a.approver||'Manager'} gets ${a.approval_window_min||15} min from 8:00 AM, then it moves to ${a.backup_approver||'the backup'}${a.claimed_by?` · claimed by ${a.claimed_by}`:''}`};
+    return {cls:'due',text:`Draft ready — waiting for ${a.approver||'manager'} approval`,
+      sub:`${a.approval_window_min||15}-minute window${a.approval_due_at?` · moves to ${a.backup_approver||'the backup approver'} at ${fmtWhen(a.approval_due_at)} if not approved`:''}${a.claimed_by?` · claimed by ${a.claimed_by}`:''}`};
   }
   if(a.outcome==='webhook_sent')return {cls:'done',text:'Manager notified ✓',sub:''};
   if(a.outcome==='webhook_failed')return {cls:'overdue',text:'Alert failed ❌',sub:''};
@@ -2006,9 +2017,18 @@ function draftActionsHtml(a,emailChannel,isDemoWs){
   const id=esc(a.id||'');
   if(a.send_status==='sent')return '';
   if(a.approval_status!=='approved'){
+    /* Ownership claim: whoever touches the draft owns it, by name —
+       only that person can then approve or send it, so the customer
+       is never double-texted. */
+    const claimUi=a.claimed_by
+      ?`<span style="color:var(--dim);font-size:12px">✋ Claimed by <b>${esc(a.claimed_by)}</b> — only ${esc(a.claimed_by)} can approve or send this draft.</span>`
+      :`<select id="claimwho-${id}" style="max-width:190px">${staffOptionsHtml()}</select>
+        <button class="mini" type="button" onclick="claimDraft('${id}')">✋ Claim it — my name on it</button>`;
+    const approveName=a.claimed_by||a.approver||'Manager';
     return `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button class="mini" type="button" onclick="approveDraft('${id}')">✓ Approve draft</button>
-      <span style="color:var(--dim);font-size:12px">Nothing reaches the customer until you approve.</span></div>
+      ${claimUi}
+      <button class="mini" type="button" onclick="approveDraft('${id}','${esc(approveName)}')">✓ Approve as ${esc(approveName)}</button>
+      <span style="color:var(--dim);font-size:12px">Nothing reaches the customer until approved.</span></div>
       <div id="draftact-${id}"></div>`;
   }
   if(a.send_status==='demo_would_send'){
@@ -2018,11 +2038,12 @@ function draftActionsHtml(a,emailChannel,isDemoWs){
   }
   const failed=a.send_status==='send_failed'
     ?`<div style="color:var(--warn);font-size:12px;margin-top:4px">Last send attempt failed: ${esc(a.send_note||'')}</div>`:'';
+  const senderName=esc(a.claimed_by||a.approved_by||'Manager');
   const sendUi=isDemoWs
-    ?`<button class="mini" type="button" onclick="sendDraft('${id}')">✉ Send by email (demo)</button>`
+    ?`<button class="mini" type="button" onclick="sendDraft('${id}','${senderName}')">✉ Send by email (demo)</button>`
     :(emailChannel==='smtp'
       ?`<input id="sendmail-${id}" placeholder="Customer email" value="${esc(a.customer_email||'')}" style="max-width:230px">
-        <button class="mini" type="button" onclick="sendDraft('${id}')">✉ Send by email</button>`
+        <button class="mini" type="button" onclick="sendDraft('${id}','${senderName}')">✉ Send by email</button>`
       :`<span style="color:var(--dim);font-size:12px">No email channel is connected to this workspace yet — copy the approved text and send it from your own email.</span>`);
   return `<div style="margin-top:8px">${failed}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
@@ -2031,24 +2052,36 @@ function draftActionsHtml(a,emailChannel,isDemoWs){
     </div>
     <div id="draftact-${id}"></div></div>`;
 }
-async function approveDraft(id){
+async function claimDraft(id){
+  try{
+    const who=($('claimwho-'+CSS.escape(id))||{}).value||'';
+    const j=await (await fetch('/api/alerts/'+encodeURIComponent(id)+'/claim',
+      {method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({claimed_by:who})})).json();
+    if(!j.ok)throw new Error(j.error||'claim failed');
+    toast('Claimed by '+who+' — your name is on the record.');
+    showAlerts();refreshBadges();
+  }catch(e){toast('❌ '+e.message);}
+}
+async function approveDraft(id,name){
   try{
     const j=await (await fetch('/api/alerts/'+encodeURIComponent(id)+'/approve',
       {method:'POST',headers:{'Content-Type':'application/json'},
-       body:JSON.stringify({approved_by:'Manager'})})).json();
+       body:JSON.stringify({approved_by:name||'Manager'})})).json();
     if(!j.ok)throw new Error(j.error||'approval failed');
     toast('Draft approved — you can send it now.');
     showAlerts();refreshBadges();
   }catch(e){toast('❌ '+e.message);}
 }
-async function sendDraft(id){
+async function sendDraft(id,senderName){
+  window._draftSender=senderName||'Manager';
   const slot=$('draftact-'+CSS.escape(id));
   if(slot)slot.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> sending…';
   try{
     const mailEl=$('sendmail-'+CSS.escape(id));
     const j=await (await fetch('/api/alerts/'+encodeURIComponent(id)+'/send',
       {method:'POST',headers:{'Content-Type':'application/json'},
-       body:JSON.stringify({to_email:mailEl?mailEl.value.trim():'',sent_by:'Manager'})})).json();
+       body:JSON.stringify({to_email:mailEl?mailEl.value.trim():'',sent_by:window._draftSender||'Manager'})})).json();
     if(j.sent)toast('Recovery email sent ✓');
     else if(j.demo)toast('Demo: marked as would-send — no real email sent.');
     else if(!j.ok)throw new Error(j.error||'send failed');
@@ -2071,19 +2104,31 @@ async function showAlerts(){
   goTab('alerts');const b=$('alBody');
   b.innerHTML='<span class="spin" style="border-top-color:var(--warn)"></span> loading alert log…';
   try{
+    /* Opening the Alert Log runs the approval check first: a draft
+       whose manager window expired moves to the named backup (or is
+       held after hours) before the manager reads the list, so what
+       is on screen is always the current owner. */
+    try{await fetch('/api/alerts/approval-sweep',{method:'POST'});}catch(e){}
+    await loadStaffContext();
     const j=await (await fetch('/api/alerts?limit=50')).json();
     const rows=j.alerts||[];
     const emailChannel=j.email_channel||'not_configured';
     const isDemoWs=(j.workspace||'demo')==='demo';
-    b.innerHTML=(rows.length?rows.map(a=>{
+    const pd=j.pending_drafts||{count:0,items:[]};
+    const st=j.settings||{};
+    const pendingBanner=`<div class="confirmbox" style="margin-bottom:10px">⏳ <b>${pd.count} recovery draft${pd.count===1?'':'s'} waiting for approval</b>${pd.count?` — ${pd.items.map(i=>`${esc(i.customer_name||'')} (with ${esc(i.approver||'Manager')}${i.claimed_by?`, claimed by ${esc(i.claimed_by)}`:''})`).join(' · ')}`:''}<br><span style="color:var(--dim)">Manager: <b>${esc(st.manager_name||'Manager')}</b> · backup approver (named at shift start): <b>${esc(st.backup_approver||'not named yet — set it in Settings')}</b>. Same-day promise: 15-minute window, next-day: 30 — then the draft moves to the backup. Whoever claims a draft owns it by name.</span></div>`;
+    b.innerHTML=pendingBanner+(rows.length?rows.map(a=>{
       const st=alertStatus(a);
       const badge=`<span class="badge ${st.cls}">${esc(st.text)}</span>`;
       const ev=a.event==='callback_overdue'?'📞 Missed callback'
         :a.event==='promise_overdue'?'🤝 Broken promise'
         :a.event==='promise_reminder'?'⏳ Promise reminder'
+        :a.event==='approval_escalated'?'🔀 Moved to backup approver'
+        :a.event==='draft_claimed'?'✋ Draft claimed'
+        :a.event==='approval_held_after_hours'?'🌙 Held after hours'
         :esc(a.event||'alert');
       const draft=a.recovery_draft
-        ?`<div class="draftbox"><span class="dlabel">📝 Recovery draft — manager approves before sending</span>${esc(a.recovery_draft)}${draftActionsHtml(a,emailChannel,isDemoWs)}</div>`:'';
+        ?`<div class="draftbox"><span class="dlabel">📝 Recovery draft — ${esc(a.approver||'manager')} approves before sending</span>${esc(a.recovery_draft)}${draftActionsHtml(a,emailChannel,isDemoWs)}</div>`:'';
       const staffMsg=a.message?`<div class="wamsg">🧑‍💼 <b>Staff alert:</b>\n${esc(a.message)}</div>`:'';
       return `<div class="cbrow" style="margin-bottom:8px">
         <div class="rowhead"><b>${ev}</b>${badge}</div>
@@ -2111,6 +2156,14 @@ async function refreshBadges(cbData,prData){
     $('cbAlert').innerHTML=cbOd?`<span class="badge overdue">${cbOd} callback${cbOd===1?'':'s'} overdue</span>`:'';
     const od=(pr.counts&&pr.counts.overdue)||0;
     $('prAlert').innerHTML=od?`<span class="badge overdue">${od} promise${od===1?'':'s'} overdue</span>`:'';
+    /* Pending recovery drafts stay visible in the manager view —
+       seeing the draft matters more than the approval itself. */
+    try{
+      const al=await (await fetch('/api/alerts?limit=1')).json();
+      const pd=(al.pending_drafts&&al.pending_drafts.count)||0;
+      const el=$('alAlert');
+      if(el)el.innerHTML=pd?`<span class="badge due">${pd} draft${pd===1?'':'s'} waiting</span>`:'';
+    }catch(e){}
   }catch(e){}
 }
 
@@ -2285,17 +2338,51 @@ async function showSettings(){
   goTab('settings');const b=$('setBody');
   b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading settings…';
   try{
-    const s=await (await fetch('/api/status')).json();
+    const [s,gs]=await Promise.all([
+      (await fetch('/api/status')).json(),
+      (await fetch('/api/workspace/settings')).json()]);
     if(s.timezone)WS_TZ=s.timezone;
     const isDemo=(s.workspace||'demo')==='demo';
+    const st=gs.settings||{};
+    const staffNames=(gs.staff||[]).map(x=>x.name).filter(Boolean);
+    const nameOpts=sel=>staffNames.map(n=>`<option value="${esc(n)}"${n===sel?' selected':''}>${esc(n)}</option>`).join('')
+      +(sel&&!staffNames.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:'');
     b.innerHTML=`<div class="formgrid" style="max-width:520px">
       <label>Workspace timezone</label>
       <div style="color:var(--dim);font-size:12.5px">Every deadline, reminder and report uses this timezone, so “call back at 3” always means 3 PM at <b>your</b> dealership. Currently: <b>${esc(WS_TZ)}</b> (${esc(zoneAbbr())}).</div>
       <select id="tzSelect">${TZ_OPTIONS.map(t=>`<option value="${t}"${t===WS_TZ?' selected':''}>${t.replace('_',' ')}</option>`).join('')}</select>
       <button class="btn" type="button" onclick="saveTimezone()">Save timezone</button>
       <div id="tzOut">${isDemo?'<div style="color:var(--dim);font-size:12px">Demo workspace: the change applies right away and resets when the demo data is reset. In your own workspace it is saved permanently.</div>':''}</div>
+    </div>
+    <div class="formgrid" style="max-width:520px;margin-top:18px">
+      <label>Approval routing — who approves recovery drafts</label>
+      <div style="color:var(--dim);font-size:12.5px;line-height:1.6">When a promise slips, the recovery draft waits for the <b>manager</b> first: <b>15 minutes</b> for a same-day promise, <b>30 minutes</b> for a next-day one. No approval in the window? The draft moves to the <b>backup approver</b> — the desk person who is not in the deal, named at the start of the shift so nobody decides at 5:45 PM. Whoever claims a draft owns it by name, so the customer is never double-texted.</div>
+      <label>Manager</label>
+      <select id="setManager">${nameOpts(st.manager_name||'')}</select>
+      <label>Backup approver (named at shift start)</label>
+      <select id="setBackup">${nameOpts(st.backup_approver||'')}</select>
+      <label>After hours (from ${st.after_hours_start??20}:00, ${esc(zoneAbbr())})</label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="radio" name="ahRule" value="morning_owner" ${st.after_hours_rule!=='backup_approves'?'checked':''} style="width:auto;margin-top:3px"><span><b>Hold for the morning</b> — the draft stays flagged overdue overnight; the first owner in gets the window at 8:00 AM, then it moves to the backup.</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="radio" name="ahRule" value="backup_approves" ${st.after_hours_rule==='backup_approves'?'checked':''} style="width:auto;margin-top:3px"><span><b>Backup approves that night</b> — the window runs after hours too, and the draft moves to the backup the same evening.</span></label>
+      <button class="btn" type="button" onclick="saveApprovalSettings()">Save approval routing</button>
+      <div id="setOut"></div>
     </div>`;
   }catch(e){b.textContent='Failed: '+e.message;}
+}
+async function saveApprovalSettings(){
+  const rule=(document.querySelector('input[name="ahRule"]:checked')||{}).value||'morning_owner';
+  const body={manager_name:($('setManager')||{}).value||'',
+    backup_approver:($('setBackup')||{}).value||'',
+    after_hours_rule:rule,after_hours_start:20};
+  try{
+    const j=await (await fetch('/api/workspace/settings',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if(!j.ok)throw new Error(j.error||'could not save settings');
+    toast('Approval routing saved — backup: '+(j.settings.backup_approver||'—'));
+    const out=$('setOut');
+    if(out)out.innerHTML=`<div class="confirmbox">✅ Manager <b>${esc(j.settings.manager_name||'')}</b> · backup approver <b>${esc(j.settings.backup_approver||'')}</b> · after hours: <b>${j.settings.after_hours_rule==='backup_approves'?'backup approves that night':'hold for the morning owner'}</b>. ${esc(j.note||'')}</div>`;
+    refreshBadges();
+  }catch(e){toast('❌ '+e.message);}
 }
 function updateTzHeader(){
   const el=$('sysStatus');
@@ -2431,6 +2518,8 @@ async function runPromiseWatch(){
     const bits=[];
     (a.escalated||[]).forEach(e=>bits.push(`🚨 Escalated <b>${esc(e.customer||'')}</b> — “${esc(cleanPromiseText(e.promise||''))}” (${e.sent?'manager notified':'recovery draft logged'})`));
     (a.reminded||[]).forEach(r=>bits.push(`⏳ Reminder logged for <b>${esc(r.customer||'')}</b> — “${esc(cleanPromiseText(r.promise||''))}”`));
+    (a.approval_moved_to_backup||[]).forEach(m=>bits.push(`🔀 Draft for <b>${esc(m.customer||'')}</b> moved to backup approver <b>${esc(m.to||'')}</b> — ${esc(m.from||'manager')} did not approve within ${m.window_min||15} minutes`));
+    (a.approval_held_after_hours||[]).forEach(h=>bits.push(`🌙 Draft for <b>${esc(h.customer||'')}</b> held after hours for the morning owner`));
     const html=`<div class="alertbox ok" style="margin-bottom:10px">🤖 <b>Promise Watch complete</b><br>
       🚨 Escalated <b>${a.escalated.length}</b> overdue promise${a.escalated.length===1?'':'s'} · ⏳ reminded <b>${a.reminded.length}</b> due-soon · ⏭️ skipped ${a.skipped.length} (already logged)<br>
       <span style="color:var(--dim)">Open now: ${c.overdue||0} promises overdue · ${c.due_soon||0} due soon · ${c.ok||0} on track · ${c.done||0} kept.</span>`+

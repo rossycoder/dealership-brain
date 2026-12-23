@@ -1133,6 +1133,13 @@ def promise_watch(graph, dry_run: bool = False, tz=None) -> dict:
                                         "promise": p.get("promise"),
                                         "sent": bool(res.get("sent")),
                                         "ok": bool(res.get("ok"))})
+        # Approval routing: a recovery draft the manager did not approve
+        # inside its window (15 min same-day, 30 next-day) moves to the
+        # named backup approver; after hours it may be held for the
+        # morning's first owner instead (workspace setting).
+        sweep = G.approval_sweep(graph, tz=tz)
+        actions["approval_moved_to_backup"] = sweep["moved_to_backup"]
+        actions["approval_held_after_hours"] = sweep["held_after_hours"]
 
     return {
         "dry_run": dry_run,

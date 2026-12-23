@@ -1424,18 +1424,174 @@ def customer_memory(graph, phone):
 # Alert log — audit trail for SLA escalations (Alert nodes, both modes)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Workspace approval settings — named manager + named backup approver
+#
+# Operator rule (DealerRefresh feedback, Dec 2026): the backup approver is
+# a desk person who is NOT in the deal (used car manager / closer), named
+# at the start of the shift so nobody has to decide at 5:45 PM. The
+# manager gets a short approval window — 15 minutes for a same-day
+# promise, 30 for a next-day one — then the pending recovery draft moves
+# to the named backup. Whoever touches the draft claims it by name, so
+# the customer is never double-texted. After hours is a workspace choice:
+# hold for the morning's first owner (default) or let the backup approve
+# that night.
+# ---------------------------------------------------------------------------
+
+DEFAULT_SETTINGS = {
+    "manager_name": "",
+    "backup_approver": "",
+    "after_hours_rule": "morning_owner",  # | "backup_approves"
+    "after_hours_start": 20,              # local hour, workspace timezone
+}
+
+APPROVAL_WINDOW_SAME_DAY_MIN = 15
+APPROVAL_WINDOW_NEXT_DAY_MIN = 30
+MORNING_OWNER_HOUR = 8
+
+
+def get_workspace_settings(graph):
+    """The workspace's approval settings (defaults when never set)."""
+    out = dict(DEFAULT_SETTINGS)
+    try:
+        if _is_memory(graph):
+            found = graph._find("WorkspaceSettings", id="settings")
+            if found:
+                out.update({k: v for k, v in found[0][1]["props"].items()
+                            if k in DEFAULT_SETTINGS})
+        else:
+            res = graph.query(
+                "MATCH (s:WorkspaceSettings {id: 'settings'}) "
+                "RETURN s.manager_name, s.backup_approver, "
+                "s.after_hours_rule, s.after_hours_start")
+            if res.result_set:
+                r = res.result_set[0]
+                out.update({"manager_name": r[0] or "",
+                            "backup_approver": r[1] or "",
+                            "after_hours_rule": r[2] or "morning_owner",
+                            "after_hours_start": r[3] if r[3] is not None else 20})
+    except Exception:
+        pass
+    if out.get("after_hours_rule") not in ("morning_owner", "backup_approves"):
+        out["after_hours_rule"] = "morning_owner"
+    try:
+        out["after_hours_start"] = max(0, min(23, int(out["after_hours_start"])))
+    except Exception:
+        out["after_hours_start"] = 20
+    return out
+
+
+def set_workspace_settings(graph, fields):
+    """Save whitelisted approval settings. Returns the full settings."""
+    clean = {}
+    for k, v in (fields or {}).items():
+        if k not in DEFAULT_SETTINGS:
+            continue
+        if k in ("manager_name", "backup_approver"):
+            clean[k] = str(v or "").strip()[:80]
+        elif k == "after_hours_rule":
+            clean[k] = v if v in ("morning_owner", "backup_approves") \
+                else "morning_owner"
+        elif k == "after_hours_start":
+            try:
+                clean[k] = max(0, min(23, int(v)))
+            except Exception:
+                clean[k] = 20
+    merged = {**get_workspace_settings(graph), **clean}
+    if _is_memory(graph):
+        found = graph._find("WorkspaceSettings", id="settings")
+        if found:
+            found[0][1]["props"].update(merged)
+        else:
+            graph._add_node("WorkspaceSettings", {"id": "settings", **merged})
+    else:
+        graph.query(
+            """MERGE (s:WorkspaceSettings {id: 'settings'})
+               SET s.manager_name = $manager_name,
+                   s.backup_approver = $backup_approver,
+                   s.after_hours_rule = $after_hours_rule,
+                   s.after_hours_start = $after_hours_start""",
+            params=merged)
+    return merged
+
+
+def approval_window_min(created_ms, deadline_ms, tz):
+    """Manager approval window for a recovery draft: 15 minutes when the
+    promise was a same-day commitment, 30 when it was made for a later
+    day (operator rule: same-evening 15, next-day 30)."""
+    from app import timeutil
+    try:
+        created = timeutil.from_ms(int(created_ms or 0), tz)
+        deadline = timeutil.from_ms(int(deadline_ms or 0), tz)
+        if deadline.date() > created.date():
+            return APPROVAL_WINDOW_NEXT_DAY_MIN
+    except Exception:
+        pass
+    return APPROVAL_WINDOW_SAME_DAY_MIN
+
+
+def _is_after_hours(now_dt, settings):
+    start = int(settings.get("after_hours_start", 20))
+    return now_dt.hour >= start or now_dt.hour < MORNING_OWNER_HOUR
+
+
+def _next_morning_ms(now_dt, tz):
+    """Next 8:00 AM local (today's if still ahead, else tomorrow's)."""
+    from app import timeutil
+    from datetime import timedelta
+    morning = now_dt.replace(hour=MORNING_OWNER_HOUR, minute=0,
+                             second=0, microsecond=0)
+    if morning <= now_dt:
+        morning = morning + timedelta(days=1)
+    return timeutil.to_ms(morning)
+
+
+def _approval_stamp(graph, created_ms, deadline_ms, tz):
+    """Approval routing fields for a fresh recovery draft: who owns the
+    approval first (the named manager), who the named backup is, how
+    long the manager's window runs, and when it expires. After hours
+    under the morning-owner rule the window starts at 8:00 AM instead —
+    the draft stays flagged overdue overnight, it does not wake anyone."""
+    import time as _t
+    from app import timeutil
+    settings = get_workspace_settings(graph)
+    window = approval_window_min(created_ms, deadline_ms, tz)
+    now_ms = int(_t.time() * 1000)
+    now_dt = timeutil.from_ms(now_ms, tz)
+    held = (_is_after_hours(now_dt, settings)
+            and settings["after_hours_rule"] == "morning_owner")
+    if held:
+        due_at = _next_morning_ms(now_dt, tz) + window * 60000
+    else:
+        due_at = now_ms + window * 60000
+    return {
+        "approver": settings.get("manager_name") or "Manager",
+        "backup_approver": settings.get("backup_approver") or "",
+        "approval_window_min": window,
+        "approval_due_at": due_at,
+        "escalated_to_backup_at": 0,
+        "claimed_by": "",
+        "claimed_at": 0,
+        "after_hours_held": 1 if held else 0,
+    }
+
+
 def record_alert(graph, event, ref_id, customer_name, customer_phone, staff,
-                 reason, outcome, http_status=0, message="", recovery_draft=""):
+                 reason, outcome, http_status=0, message="", recovery_draft="",
+                 approval=None):
     """Persist one escalation attempt so the manager can see who was alerted,
     when, and what happened. outcome: webhook_sent | webhook_preview | webhook_failed.
     `recovery_draft` is the customer-facing recovery message the manager
-    approves before it is sent — stored so the Alert Log can show it."""
+    approves before it is sent — stored so the Alert Log can show it.
+    `approval` carries the routing stamp (approver, named backup, window)
+    for drafts; see _approval_stamp."""
     import time as _t
     import uuid as _uuid
+    approval = approval or {}
     if _is_memory(graph):
         return graph.record_alert(event, ref_id, customer_name, customer_phone,
                                   staff, reason, outcome, http_status, message,
-                                  recovery_draft)
+                                  recovery_draft, approval)
     # Timestamp + random suffix: two alerts in the same millisecond (e.g. a
     # Promise Watch sweep) must never share an ID.
     al_id = f"AL-{int(_t.time() * 1000)}-{_uuid.uuid4().hex[:6]}"
@@ -1449,13 +1605,25 @@ def record_alert(graph, event, ref_id, customer_name, customer_phone, staff,
                            approved_by: '', send_status: 'not_sent',
                            sent_at: 0, send_channel: '', send_note: '',
                            customer_email: '',
+                           approver: $approver,
+                           backup_approver: $backup_approver,
+                           approval_window_min: $approval_window_min,
+                           approval_due_at: $approval_due_at,
+                           escalated_to_backup_at: 0,
+                           claimed_by: '', claimed_at: 0,
+                           after_hours_held: $after_hours_held,
                            created_at: timestamp()})""",
         params={"id": al_id, "event": event, "ref_id": ref_id,
                 "customer_name": customer_name, "customer_phone": customer_phone,
                 "staff": staff, "reason": reason, "outcome": outcome,
                 "http_status": http_status, "message": message,
                 "recovery_draft": recovery_draft or "",
-                "approval_status": "pending" if recovery_draft else ""},
+                "approval_status": "pending" if recovery_draft else "",
+                "approver": approval.get("approver") or "",
+                "backup_approver": approval.get("backup_approver") or "",
+                "approval_window_min": approval.get("approval_window_min") or 0,
+                "approval_due_at": approval.get("approval_due_at") or 0,
+                "after_hours_held": approval.get("after_hours_held") or 0},
     )
     return al_id
 
@@ -1471,7 +1639,13 @@ def list_alerts(graph, limit=50):
            coalesce(a.approval_status, ''), coalesce(a.approved_at, 0),
            coalesce(a.approved_by, ''), coalesce(a.send_status, 'not_sent'),
            coalesce(a.sent_at, 0), coalesce(a.send_channel, ''),
-           coalesce(a.send_note, ''), coalesce(a.customer_email, '')
+           coalesce(a.send_note, ''), coalesce(a.customer_email, ''),
+           coalesce(a.approver, ''), coalesce(a.backup_approver, ''),
+           coalesce(a.approval_window_min, 0),
+           coalesce(a.approval_due_at, 0),
+           coalesce(a.escalated_to_backup_at, 0),
+           coalesce(a.claimed_by, ''), coalesce(a.claimed_at, 0),
+           coalesce(a.after_hours_held, 0)
            ORDER BY a.created_at DESC LIMIT $limit""",
         params={"limit": int(limit)})
     return [{"id": r[0], "event": r[1], "ref_id": r[2], "customer_name": r[3],
@@ -1482,13 +1656,22 @@ def list_alerts(graph, limit=50):
              "approved_at": r[13] or 0, "approved_by": r[14] or "",
              "send_status": r[15] or "not_sent", "sent_at": r[16] or 0,
              "send_channel": r[17] or "", "send_note": r[18] or "",
-             "customer_email": r[19] or ""}
+             "customer_email": r[19] or "",
+             "approver": r[20] or "", "backup_approver": r[21] or "",
+             "approval_window_min": r[22] or 0,
+             "approval_due_at": r[23] or 0,
+             "escalated_to_backup_at": r[24] or 0,
+             "claimed_by": r[25] or "", "claimed_at": r[26] or 0,
+             "after_hours_held": r[27] or 0}
             for r in res.result_set]
 
 
 _ALERT_UPDATE_FIELDS = ("approval_status", "approved_at", "approved_by",
                         "send_status", "sent_at", "send_channel",
-                        "send_note", "customer_email")
+                        "send_note", "customer_email",
+                        "approver", "backup_approver", "approval_window_min",
+                        "approval_due_at", "escalated_to_backup_at",
+                        "claimed_by", "claimed_at", "after_hours_held")
 
 
 def get_alert(graph, al_id):
@@ -1632,11 +1815,18 @@ def send_promise_alert(graph, pr_id, tz=None):
         "source": "dealership-brain",
     }
     outcome, http_status, note = _post_webhook(payload)
+    from app import timeutil
+    stamp = _approval_stamp(graph, target.get("created_at"),
+                            target.get("deadline_at"),
+                            tz or timeutil.tz_for(None))
+    payload["approver"] = stamp["approver"]
+    payload["backup_approver"] = stamp["backup_approver"]
+    payload["approval_window_min"] = stamp["approval_window_min"]
     record_alert(graph, "promise_overdue", pr_id,
                  target.get("customer_name"), target.get("customer_phone"),
                  target.get("staff"),
                  f"Promise overdue by {_fmt_overdue(overdue_ms)}: “{target.get('promise')}”",
-                 outcome, http_status, wa_msg, recovery)
+                 outcome, http_status, wa_msg, recovery, approval=stamp)
     if outcome == "webhook_failed":
         return {"ok": False, "sent": False, "error": note, "payload": payload}
     return {"ok": True, "sent": outcome == "webhook_sent",
@@ -1836,13 +2026,176 @@ def send_callback_alert(graph, cb_id, tz=None):
         "source": "dealership-brain",
     }
     outcome, http_status, note = _post_webhook(payload)
+    from app import timeutil
+    stamp = _approval_stamp(graph, target.get("created_at"),
+                            target.get("promised_at"),
+                            tz or timeutil.tz_for(None))
+    payload["approver"] = stamp["approver"]
+    payload["backup_approver"] = stamp["backup_approver"]
+    payload["approval_window_min"] = stamp["approval_window_min"]
     record_alert(graph, "callback_overdue", cb_id,
                  target.get("customer_name"), target.get("customer_phone"),
                  target.get("staff"),
                  f"Callback SLA missed by {_fmt_overdue(overdue_ms)}: “{target.get('topic')}”",
-                 outcome, http_status, wa_msg, recovery)
+                 outcome, http_status, wa_msg, recovery, approval=stamp)
     if outcome == "webhook_failed":
         return {"ok": False, "sent": False, "error": note, "payload": payload}
     return {"ok": True, "sent": outcome == "webhook_sent",
             "http_status": http_status,
             "reason": note or None, "payload": payload}
+
+
+# ---------------------------------------------------------------------------
+# Approval routing — window expiry -> named backup; ownership claim
+# ---------------------------------------------------------------------------
+
+def pending_drafts(graph):
+    """Recovery drafts still waiting for approval, oldest first. The
+    manager seeing the pending draft matters more than the approval
+    itself, so this list is always surfaced in the manager view."""
+    rows = [a for a in list_alerts(graph, 500)
+            if a.get("recovery_draft")
+            and a.get("approval_status") == "pending"]
+    rows.sort(key=lambda a: a.get("created_at") or 0)
+    return rows
+
+
+def approval_sweep(graph, tz=None, now_ms=None):
+    """Move pending drafts whose manager approval window has expired to
+    the named backup approver, recording every move in the Alert Log.
+
+    Idempotent: an alert already with the backup is never re-escalated.
+    After hours under the morning-owner rule, an expired window is held
+    (flagged, logged once) until 8:00 AM, when the first owner gets a
+    fresh window before the backup. Under backup-approves, the draft
+    moves to the backup that night."""
+    import time as _t
+    from app import timeutil
+    tz = tz or timeutil.tz_for(None)
+    settings = get_workspace_settings(graph)
+    now_ms = int(now_ms or _t.time() * 1000)
+    now_dt = timeutil.from_ms(now_ms, tz)
+    after_hours = _is_after_hours(now_dt, settings)
+    moved, held, skipped = [], [], []
+    for a in pending_drafts(graph):
+        if a.get("escalated_to_backup_at"):
+            continue
+        due_at = int(a.get("approval_due_at") or 0)
+        if not due_at:
+            # Draft logged before approval routing existed: start its
+            # window now rather than escalating it instantly.
+            window = int(a.get("approval_window_min") or
+                         APPROVAL_WINDOW_SAME_DAY_MIN)
+            update_alert(graph, a["id"], {
+                "approver": a.get("approver") or
+                settings.get("manager_name") or "Manager",
+                "backup_approver": a.get("backup_approver") or
+                settings.get("backup_approver") or "",
+                "approval_window_min": window,
+                "approval_due_at": now_ms + window * 60000})
+            skipped.append({"id": a["id"], "reason": "window started"})
+            continue
+        if now_ms < due_at:
+            continue
+        backup = (a.get("backup_approver") or
+                  settings.get("backup_approver") or "").strip()
+        if after_hours and settings["after_hours_rule"] == "morning_owner":
+            window = int(a.get("approval_window_min") or
+                         APPROVAL_WINDOW_SAME_DAY_MIN)
+            new_due = _next_morning_ms(now_dt, tz) + window * 60000
+            if int(a.get("after_hours_held") or 0) and due_at >= new_due:
+                continue
+            update_alert(graph, a["id"], {"after_hours_held": 1,
+                                          "approval_due_at": new_due})
+            if not _existing_alert(graph, "approval_held_after_hours",
+                                   a["id"]):
+                record_alert(
+                    graph, "approval_held_after_hours", a["id"],
+                    a.get("customer_name"), a.get("customer_phone"),
+                    a.get("staff"),
+                    "After hours — approval held for the morning's first "
+                    "owner; the promise stays flagged overdue overnight",
+                    "reminder_logged", 0,
+                    f"Recovery draft for {a.get('customer_name')} is "
+                    f"waiting. After-hours rule: held until "
+                    f"{timeutil.fmt_ms(new_due - window * 60000, tz)}, "
+                    f"then {a.get('approver') or 'the manager'} gets "
+                    f"{window} minutes before it moves to "
+                    f"{backup or 'the backup approver'}.")
+            held.append({"id": a["id"], "customer": a.get("customer_name"),
+                         "due_at": new_due})
+            continue
+        if not backup:
+            skipped.append({"id": a["id"],
+                            "reason": "no backup approver named"})
+            continue
+        window = int(a.get("approval_window_min") or
+                     APPROVAL_WINDOW_SAME_DAY_MIN)
+        manager = a.get("approver") or settings.get("manager_name") \
+            or "Manager"
+        msg = (f"Hi {backup}, this is Dealership Brain. The recovery "
+               f"draft for {a.get('customer_name')} waited {window} "
+               f"minutes with {manager} and was not approved, so it "
+               f"moves to you as the named backup approver. Open the "
+               f"Alert Log, claim it, and approve or send it — your "
+               f"name goes on the record so the customer is not "
+               f"double-texted.")
+        outcome, http_status, _note = _post_webhook({
+            "event": "approval_escalated", "alert_id": a["id"],
+            "customer": {"name": a.get("customer_name"),
+                         "phone": a.get("customer_phone")},
+            "from_approver": manager, "backup_approver": backup,
+            "approval_window_min": window,
+            "recovery_draft": a.get("recovery_draft") or "",
+            "suggested_whatsapp_message": msg,
+            "source": "dealership-brain"})
+        update_alert(graph, a["id"], {
+            "approver": backup, "backup_approver": backup,
+            "escalated_to_backup_at": now_ms, "after_hours_held": 0})
+        record_alert(
+            graph, "approval_escalated", a["id"],
+            a.get("customer_name"), a.get("customer_phone"),
+            a.get("staff"),
+            f"Approval window ({window} min) passed with no approval "
+            f"from {manager} — draft moved to backup approver {backup}",
+            outcome, http_status, msg)
+        moved.append({"id": a["id"], "customer": a.get("customer_name"),
+                      "from": manager, "to": backup, "window_min": window})
+    return {"moved_to_backup": moved, "held_after_hours": held,
+            "skipped": skipped,
+            "pending_count": len(pending_drafts(graph))}
+
+
+def claim_alert(graph, al_id, claimed_by):
+    """Ownership claim: whoever touches the draft owns it, by name, so
+    nobody else approves or sends it and the customer is never
+    double-texted. Returns (alert, error)."""
+    import time as _t
+    name = (claimed_by or "").strip()
+    if not name:
+        return None, "a name is required to claim the draft"
+    alert = get_alert(graph, al_id)
+    if not alert:
+        return None, "alert not found"
+    if not alert.get("recovery_draft"):
+        return None, "this alert has no recovery draft"
+    existing = (alert.get("claimed_by") or "").strip()
+    if existing and existing.lower() != name.lower():
+        return None, (f"already claimed by {existing} — only "
+                      f"{existing} can approve or send this draft")
+    if existing:
+        return alert, None  # same person re-claiming: no duplicate log
+    now_ms = int(_t.time() * 1000)
+    updated = update_alert(graph, al_id, {"claimed_by": name,
+                                          "claimed_at": now_ms})
+    record_alert(
+        graph, "draft_claimed", al_id,
+        alert.get("customer_name"), alert.get("customer_phone"),
+        alert.get("staff"),
+        f"Recovery draft claimed by {name} — {name} owns it now; "
+        f"nobody else approves or sends it",
+        "reminder_logged", 0,
+        f"{name} claimed the recovery draft for "
+        f"{alert.get('customer_name')}. The name is on the record so "
+        f"the customer is not double-texted.")
+    return updated, None
