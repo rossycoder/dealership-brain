@@ -1134,7 +1134,9 @@ def smart_match(graph, stock_no):
         name, phone, budget, segment, iv, owns, convs = r[0], r[1], r[2] or 0, r[3], r[4] or [], r[5] or 0, r[6] or 0
         if owns:
             continue
-        if price <= budget:
+        if not budget:
+            b_score, b_reason = 0, "budget not stated yet"
+        elif price <= budget:
             b_score, b_reason = 40, f"within budget (${budget:,})"
         elif price <= budget * 1.15:
             b_score, b_reason = 20, f"slightly over budget (${budget:,})"
@@ -1158,8 +1160,9 @@ def smart_match(graph, stock_no):
             continue
         matches.append({"name": name, "phone": phone, "budget": budget,
                         "segment": segment, "score": total,
-                        "reasons": [b_reason] + i_reasons +
-                                   [f"{convs} past conversation(s)" if convs else "no prior conversations"]})
+                        "reasons": list(dict.fromkeys(
+                            [b_reason] + i_reasons +
+                            [f"{convs} past conversation(s)" if convs else "no prior conversations"]))})
     matches.sort(key=lambda m: m["score"], reverse=True)
     return {"vehicle": veh, "matches": matches[:8]}
 
@@ -1200,8 +1203,10 @@ def staff_leaderboard(graph):
     for s in board:
         s["score"] = s["cb_on_time"] * 10 + s["pr_kept"] * 10 + s["cb_done"] * 2
         # Same on-time definition as every other surface.
-        s["cb_compliance"] = ontime_pct(s["cb_on_time"], s["cb_done"],
-                                        s.get("cb_overdue", 0))
+        _den = s["cb_done"] + s.get("cb_overdue", 0)
+        s["cb_compliance"] = (ontime_pct(s["cb_on_time"], s["cb_done"],
+                                         s.get("cb_overdue", 0))
+                              if _den else None)
     board.sort(key=lambda s: s["score"], reverse=True)
     return {"leaderboard": board}
 
@@ -1696,6 +1701,12 @@ def morning_board(graph, tz, at_hhmm=None):
         "counts": {"open": len(open_cards),
                    "overdue": sum(1 for c in open_cards
                                   if c["chip"] == "Overdue"),
+                   "overdue_promises": sum(
+                       1 for c in open_cards
+                       if c["chip"] == "Overdue" and c["kind"] == "promise"),
+                   "overdue_callbacks": sum(
+                       1 for c in open_cards
+                       if c["chip"] == "Overdue" and c["kind"] == "callback"),
                    "untouched": sum(1 for c in open_cards if c["untouched"])},
     }
 

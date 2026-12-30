@@ -566,7 +566,10 @@ class MemoryGraph:
             phone = p.get("phone")
             budget = p.get("budget") or 0
             # budget score (0-40)
-            if price <= budget:
+            if not budget:
+                b_score = 0
+                b_reason = "budget not stated yet"
+            elif price <= budget:
                 b_score = 40
                 b_reason = f"within budget (${budget:,})"
             elif price <= budget * 1.15:
@@ -609,7 +612,7 @@ class MemoryGraph:
                 "name": p.get("name"), "phone": phone,
                 "budget": budget, "segment": p.get("segment"),
                 "score": total,
-                "reasons": [b_reason] + i_reasons + [e_reason],
+                "reasons": list(dict.fromkeys([b_reason] + i_reasons + [e_reason])),
             })
         matches.sort(key=lambda m: m["score"], reverse=True)
         return {"vehicle": veh, "matches": matches[:8]}
@@ -655,7 +658,7 @@ class MemoryGraph:
         for s in staff.values():
             s["score"] = s["cb_on_time"] * 10 + s["pr_kept"] * 10 + s["cb_done"] * 2
             _den = s["cb_done"] + s.get("cb_overdue", 0)
-            s["cb_compliance"] = round(100 * s["cb_on_time"] / _den, 1) if _den else 100.0
+            s["cb_compliance"] = round(100 * s["cb_on_time"] / _den, 1) if _den else None
             board.append(s)
         board.sort(key=lambda s: s["score"], reverse=True)
         return {"leaderboard": board}

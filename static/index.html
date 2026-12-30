@@ -66,7 +66,7 @@ h1,h2,h3,.sg{font-family:'Space Grotesk',sans-serif}
 .logo{width:52px;height:52px;border-radius:16px;background:var(--grad);display:grid;place-items:center;flex:none;
   box-shadow:0 8px 30px rgba(37,99,235,.4)}
 .logo svg{width:28px;height:28px}
-.top h1{margin:0;font-size:22px;letter-spacing:.2px}
+.top h2{margin:0;font-size:22px;letter-spacing:.2px}
 .top p{margin:4px 0 0;color:var(--dim);font-size:13.5px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:5px 11px;border-radius:999px;
   background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.4);color:#bfdbfe;margin-left:10px;vertical-align:2px}
@@ -310,8 +310,8 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   font-size:16px;cursor:pointer;padding:8px}
 .mkt-x:hover{color:var(--txt)}
 .mkt-eyebrow{font-size:11.5px;font-weight:700;letter-spacing:1.6px;color:var(--cy);text-transform:uppercase;margin:0 0 12px}
-.mkt-hero h2{margin:0;font-size:clamp(26px,4.2vw,42px);line-height:1.14;letter-spacing:.2px;max-width:820px}
-.mkt-hero h2 .hl{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.mkt-hero h1{margin:0;font-size:clamp(26px,4.2vw,42px);line-height:1.14;letter-spacing:.2px;max-width:820px}
+.mkt-hero h1 .hl{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .mkt-sub{margin:14px 0 0;color:var(--dim);font-size:15.5px;line-height:1.65;max-width:760px}
 .mkt-sub b{color:var(--txt)}
 .mkt-ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
@@ -372,7 +372,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   .top{flex-wrap:wrap;padding:14px 16px;gap:10px;border-radius:16px}
   .logo{width:44px;height:44px;border-radius:13px}
   .logo svg{width:24px;height:24px}
-  .top h1{font-size:18px}
+  .top h2{font-size:18px}
   .top p{font-size:12.5px}
   .pill{margin-left:6px;font-size:10.5px;padding:4px 9px}
   .roleswitch{order:3;width:100%;margin-left:0;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
@@ -439,7 +439,7 @@ select:focus,input[type="date"]:focus,input[type="datetime-local"]:focus{border-
   .bg-car{width:250px;bottom:14px}
 }
 @media(max-width:420px){
-  .top h1{font-size:16.5px}
+  .top h2{font-size:16.5px}
   .top p{font-size:12px}
   .lbscore{font-size:16px}
   .lbmedal{font-size:19px}
@@ -488,7 +488,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
   background:linear-gradient(140deg,rgba(37,99,235,.2),rgba(34,211,238,.07) 52%,rgba(255,255,255,.03))}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:30px;align-items:center}
 @media(max-width:980px){.hero-grid{grid-template-columns:minmax(0,1fr)}}
-.mkt-hero h2{font-size:clamp(29px,4.4vw,46px);letter-spacing:-.3px}
+.mkt-hero h1{font-size:clamp(29px,4.4vw,46px);letter-spacing:-.3px}
 .mkt-sub{font-size:16px}
 .mkt-chip{display:inline-flex;align-items:center;gap:7px}
 .mkt-chip .ic{color:var(--ok)}
@@ -856,7 +856,7 @@ table.cmp tr:last-child td{border-bottom:none}
     <div class="hero-grid">
       <div>
         <p class="mkt-eyebrow">For car dealerships · by GearShift Digital</p>
-        <h2>Never lose a customer because your team <span class="hl">forgot to call back.</span></h2>
+        <h1>Never lose a customer because your team <span class="hl">forgot to call back.</span></h1>
         <p class="hero-oneliner">Dealership Brain answers your leads <b>24/7</b> and tracks every callback promise your team makes — reminding the owner and <b>escalating to the manager before the promise slips</b>.</p>
         <p class="mkt-sub">Everybody answers leads. Nobody tracks the promises your own team makes. Dealership Brain remembers every customer — and captures every <b>&ldquo;I&rsquo;ll call you back at 3&rdquo;</b> from the conversation, then watches the clock. A missed callback is a deal your competitor closes.</p>
         <div class="mkt-ctas">
@@ -922,7 +922,7 @@ table.cmp tr:last-child td{border-bottom:none}
       <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
     </div>
     <div>
-      <h1>Dealership Brain <span class="pill"><span class="dot"></span> Live demo</span></h1>
+      <h2>Dealership Brain <span class="pill"><span class="dot"></span> Live demo</span></h2>
       <p>The demo console — chat as a customer, then watch the manager tools react.</p>
     </div>
     <div class="roleswitch">
@@ -1497,6 +1497,7 @@ function setTrace(title,pairs){
    when truly nothing has happened yet. */
 async function showActivity(keepSummary){
   goTab('trace');const b=$('activityFeed');if(!b)return;
+  if(!keepSummary&&traceEl)traceEl.innerHTML='';
   if(!keepSummary)b.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> loading activity…';
   try{
     const [pr,cb,al,td]=await Promise.all([
@@ -2337,7 +2338,7 @@ function printReport(){
 }
 
 // ================= WORKSPACE SETTINGS =================
-const TZ_OPTIONS=['America/New_York','America/Toronto','America/Chicago','America/Winnipeg','America/Denver','America/Edmonton','America/Phoenix','America/Los_Angeles','America/Vancouver','America/Anchorage','Pacific/Honolulu','America/Halifax','America/St_Johns'];
+const TZ_OPTIONS=['America/New_York','America/Toronto','America/Chicago','America/Winnipeg','America/Denver','America/Edmonton','America/Phoenix','America/Los_Angeles','America/Vancouver','America/Anchorage','Pacific/Honolulu','America/Halifax','America/St_Johns','Europe/London','Europe/Berlin','Asia/Dubai','Asia/Karachi','Asia/Kolkata','Asia/Dhaka','Asia/Singapore','Australia/Sydney','Pacific/Auckland'];
 /* ================= MORNING BOARD =================
    The whiteboard the whole floor can see: list ready before doors,
    first three calls on top, a column per person, every card with a
@@ -2388,6 +2389,7 @@ async function showMorningBoard(at){
         🌅 <b>Morning Board</b> — the list is ready by <b>${esc(st.list_ready_by||'08:30')}</b>, before doors open at <b>${esc(st.doors_open||'09:00')}</b> (service rings from ${esc(st.service_rings_from||'07:30')}, ${esc(zoneAbbr())}).
         Morning owner: <b>${esc(j.morning_owner||'not named yet — set it in Settings')}</b>.
         Every name and status is on one board the whole floor can see — no private queues.
+        <span style="color:var(--dim)">Board overdue count = ${(j.counts||{}).overdue||0} (${(j.counts||{}).overdue_promises||0} promises + ${(j.counts||{}).overdue_callbacks||0} callbacks); the Promise Tracker counts promises only, so the two numbers differ by design.</span>
         ${j.preview?`<span class="badge due">preview at ${esc(j.board_time)}</span>`:''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
@@ -2430,8 +2432,8 @@ async function showSettings(){
       +(sel&&!staffNames.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:'');
     b.innerHTML=`<div class="formgrid" style="max-width:520px">
       <label>Workspace timezone</label>
-      <div style="color:var(--dim);font-size:12.5px">Every deadline, reminder and report uses this timezone, so “call back at 3” always means 3 PM at <b>your</b> dealership. Currently: <b>${esc(WS_TZ)}</b> (${esc(zoneAbbr())}).</div>
-      <select id="tzSelect">${TZ_OPTIONS.map(t=>`<option value="${t}"${t===WS_TZ?' selected':''}>${t.replace('_',' ')}</option>`).join('')}</select>
+      <div style="color:var(--dim);font-size:12.5px">Every deadline, reminder and report uses this timezone, so “call back at 3” always means 3 PM at <b>your</b> dealership. Currently: <b>${esc(WS_TZ)}</b> (${esc(zoneAbbr())}).${isDemo?' The fictional demo dealership defaults to America/New_York — change it here and every time on the page follows.':''}</div>
+      <select id="tzSelect">${[...new Set([WS_TZ,...TZ_OPTIONS])].map(t=>`<option value="${t}"${t===WS_TZ?' selected':''}>${t.replace(/_/g,' ')}</option>`).join('')}</select>
       <button class="btn" type="button" onclick="saveTimezone()">Save timezone</button>
       <div id="tzOut">${isDemo?'<div style="color:var(--dim);font-size:12px">Demo workspace: the change applies right away and resets when the demo data is reset. In your own workspace it is saved permanently.</div>':''}</div>
     </div>
@@ -2888,8 +2890,8 @@ async function runSmartMatch(){
       (ms.length?ms.map((m,i)=>`
         <div class="matchrow">
           <div class="rowhead"><b>#${i+1} ${esc(m.name)}</b><span class="score">${m.score}</span></div>
-          <div class="sub">📱 ${esc(m.phone)} · budget $${(m.budget||0).toLocaleString()} · ${esc(segmentLabel(m.segment))}</div>
-          <div class="sub" style="margin-top:4px">✓ ${(m.reasons||[]).map(esc).join('<br>✓ ')}</div>
+          <div class="sub">📱 ${esc(m.phone)} · ${m.budget?('budget $'+Number(m.budget).toLocaleString()):'budget not stated yet'} · ${esc(segmentLabel(m.segment))}</div>
+          <div class="sub" style="margin-top:4px">${[...new Set(m.reasons||[])].map(r=>((/over budget|not stated|no prior/.test(r))?'⚠ ':'✓ ')+esc(r)).join('<br>')}</div>
           <div class="matchmsg">${esc(m.draft_message)}</div>
           <div style="margin-top:6px;display:flex;gap:8px;align-items:center">
             <button class="mini" onclick="copyDraft(this)">📋 Copy message</button>
@@ -3002,13 +3004,17 @@ async function showFinance(){
   goTab('finance');const b=$('financeBody');
   b.innerHTML=`<div class="formgrid">
     <label>💰 Financing pre-check — monthly payment estimate (USD)</label>
+    <label for="fnPrice" style="font-size:12.5px;color:var(--dim)">Vehicle price (USD)</label>
     <input id="fnPrice" type="number" value="28000" placeholder="Vehicle price (USD)">
+    <label for="fnDown" style="font-size:12.5px;color:var(--dim)">Down payment (USD)</label>
     <input id="fnDown" type="number" value="5600" placeholder="Down payment (USD)">
     <div style="display:flex;gap:8px">
-      <select id="fnMonths" style="flex:1">
+      <div style="flex:1"><label for="fnMonths" style="font-size:12.5px;color:var(--dim)">Loan term</label>
+      <select id="fnMonths" style="width:100%">
         ${[36,48,60,72].map(m=>`<option value="${m}"${m===60?' selected':''}>${m} months</option>`).join('')}
-      </select>
-      <input id="fnRate" type="number" step="0.1" value="8.9" placeholder="APR %" style="flex:1">
+      </select></div>
+      <div style="flex:1"><label for="fnRate" style="font-size:12.5px;color:var(--dim)">APR %</label>
+      <input id="fnRate" type="number" step="0.1" value="8.9" placeholder="APR %" style="width:100%"></div>
     </div>
     <button class="btn ghost" onclick="runFinance()">💰 Calculate payment</button>
   </div><div id="fnResult" style="margin-top:4px"></div>`;
@@ -3094,7 +3100,7 @@ async function showLeaderboard(){
         <div class="lbrow${i===0?' top1':i===1?' top2':i===2?' top3':''}">
           <div class="lbmedal">${medals[i]||'👤'}</div>
           <div class="who"><b>${esc(s.name)}</b>
-            <div class="sub">${esc(roleLabel(s.role))} · 📞 ${s.cb_done}/${s.cb_total} callbacks done (${s.cb_compliance}% made on time) · 🤝 ${s.pr_kept}/${s.pr_total} promises kept${s.pr_overdue?` · <span style="color:var(--bad)">${s.pr_overdue} promise${s.pr_overdue===1?'':'s'} overdue</span>`:''}</div>
+            <div class="sub">${esc(roleLabel(s.role))} · 📞 ${s.cb_done}/${s.cb_total} callbacks done (${s.cb_compliance==null?'no callbacks due yet':s.cb_compliance+'% made on time'}) · 🤝 ${s.pr_kept}/${s.pr_total} promises kept${s.pr_overdue?` · <span style="color:var(--bad)">${s.pr_overdue} promise${s.pr_overdue===1?'':'s'} overdue</span>`:''}</div>
           </div>
           <div class="lbscore">${s.score}<span style="font-size:11px;color:var(--dim);font-weight:600"> pts</span></div>
         </div>`).join(''):'<div style="color:var(--dim)">No staff data.</div>');
