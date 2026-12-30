@@ -414,13 +414,38 @@ def find_customer_by_phone(graph, phone):
     if _is_memory(graph):
         return graph.find_customer_by_phone(phone)
     res = graph.query(
-        "MATCH (c:Customer {phone: $phone}) RETURN c.name, c.budget, c.segment",
+        "MATCH (c:Customer {phone: $phone}) RETURN c.name, c.budget, c.segment, "
+        "c.pref_colour, c.pref_body_type, c.pref_transmission",
         params={"phone": phone},
     )
     if not res.result_set:
         return None
     row = res.result_set[0]
-    return {"name": row[0], "budget": row[1], "segment": row[2], "phone": phone}
+    return {"name": row[0], "budget": row[1], "segment": row[2], "phone": phone,
+            "pref_colour": row[3], "pref_body_type": row[4],
+            "pref_transmission": row[5]}
+
+
+def update_customer_preferences(graph, phone, name, budget=None, colour=None,
+                                body_type=None, transmission=None):
+    if _is_memory(graph):
+        return graph.update_customer_preferences(
+            phone, name, budget=budget, colour=colour,
+            body_type=body_type, transmission=transmission)
+    graph.query(
+        """
+        MERGE (c:Customer {phone: $phone})
+        ON CREATE SET c.name = $name, c.segment = 'new'
+        SET c.budget = coalesce($budget, c.budget),
+            c.pref_colour = coalesce($colour, c.pref_colour),
+            c.pref_body_type = coalesce($body_type, c.pref_body_type),
+            c.pref_transmission = coalesce($transmission, c.pref_transmission)
+        """,
+        params={"phone": phone, "name": name, "budget": budget,
+                "colour": colour, "body_type": body_type,
+                "transmission": transmission},
+    )
+    return find_customer_by_phone(graph, phone)
 
 
 def customer_history(graph, phone, limit=5):
@@ -1410,6 +1435,13 @@ def customer_memory(graph, phone):
     inferred = {
         "preferred_body_types": sorted(bodies, key=bodies.get, reverse=True)[:3],
         "preferred_makes": sorted(makes, key=makes.get, reverse=True)[:3],
+        # Stated preferences (what the customer actually asked for) —
+        # Customer Notes shows these, never an empty Preferences box
+        # after the customer stated budget/colour/transmission.
+        "stated_budget": cust.get("budget"),
+        "stated_colour": cust.get("pref_colour"),
+        "stated_body_type": cust.get("pref_body_type"),
+        "stated_transmission": cust.get("pref_transmission"),
     }
     return {
         "customer": cust,

@@ -13,52 +13,109 @@ from app import timeutil
 USD_TO_PKR = 280  # legacy rate, only for reading old 'lakh' budget hints
 
 
+def _strip_phone_like(text: str) -> str:
+    """Remove phone-number-like digit runs so they can never be read as
+    money (review 2026-12-30: a phone number became a $1,234,567 budget).
+    Covers +92 340 8276792, 0340-8276792, 1,234,567 and bare 7+ digit runs."""
+    import re
+    t = text.lower()
+    # Explicit phone context: "phone/number/contact/whatsapp ... <digits>"
+    t = re.sub(r"\b(?:phone|number|contact|whatsapp|mobile|cell)\b[^0-9+]{0,12}\+?[0-9][0-9\s\-()]{5,}[0-9]", " ", t)
+    # International / grouped phone shapes: +<digits>, 0<10 digits>, ddd-ddd-dddd
+    t = re.sub(r"\+\d[\d\s\-()]{6,}\d", " ", t)
+    t = re.sub(r"\b\d{3,4}[\s\-]\d{3,4}[\s\-]\d{3,4}\b", " ", t)
+    t = re.sub(r"\b\d{3}[\s\-]\d{4}\b", " ", t)
+    # Comma-grouped 7+ digit runs without a $ sign are phone-like, not budgets
+    t = re.sub(r"(?<!\$)\b\d{1,3}(?:,\d{3}){2,}\b", " ", t)
+    # Bare 7+ digit runs are never a car budget in this demo
+    t = re.sub(r"\b\d{7,}\b", " ", t)
+    return t
+
+
 def _budget_from_text(text: str) -> int | None:
     """Parse USD budget hints like '$30,000', '$30k', '30000', '30k'.
 
     Budgets are USD. Legacy 'lakh'/'lac' hints are still understood and
-    converted at USD_TO_PKR. Returns None when nothing usable is found
-    (the caller then falls back). Mileage figures ("under 80,000 miles")
-    are NOT budgets and are skipped.
+    converted at USD_TO_PKR. Explicit money context (lakh, $, budget/under
+    <amount>) wins over any bare number, and phone-like digit runs are
+    stripped first. Returns None when nothing usable is found.
     """
     import re
-    t = text.lower()
+    t = _strip_phone_like(text)
     # Strip mileage figures so "80,000 miles" is never read as a budget.
     t = re.sub(r"\d[\d,]*\s*(?:k\s*)?(?:miles?|mi\b|km\b)", " ", t)
+    # 1) lakh/lac (PKR) — explicit, wherever it appears
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(lakh|lac)\b", t)
+    if m:
+        return int(float(m.group(1).replace(",", "")) * 100_000 / USD_TO_PKR)
+    # 2) $ amount
     m = re.search(r"\$\s*(\d[\d,]*)\s*(k)?(?![a-z])", t)
     if m:
         val = int(m.group(1).replace(",", ""))
         if m.group(2):
             val *= 1_000
-        return val
-    # Bare numbers: a 4-digit vehicle year ("2022 Honda CR-V") is NOT a
-    # budget. Accept a number only with money context ("under/below/
-    # budget/max/up to …", "… dollars"), a k/lakh/million unit, or when
-    # it is not a plausible model year.
-    money_ctx = re.compile(
-        r"(under|below|budget|max|up to|less than|within|around|approx|"
-        r"spend|afford|price|range)\W{0,12}$")
-    for m in re.finditer(r"(\d[\d,]*)\s*(k|lakh|lac|million)?(?![a-z])", t):
+        return val if val <= 500_000 else None
+    # 3) money-context amount: "budget 30000", "under 30k", "30000 dollars"
+    m = re.search(r"\b(?:under|below|budget|max|up to|less than|within|around|approx|spend|afford|price|range)\b\W{0,12}(\d[\d,]*)\s*(k)?(?![a-z])", t)
+    if m:
+        val = int(m.group(1).replace(",", ""))
+        if m.group(2):
+            val *= 1_000
+        if 1_000 <= val <= 500_000:
+            return val
+    m = re.search(r"\b(\d[\d,]*)\s*(?:dollars?|usd)\b", t)
+    if m:
+        val = int(m.group(1).replace(",", ""))
+        if 1_000 <= val <= 500_000:
+            return val
+    # 4) k / million units
+    m = re.search(r"\b(\d[\d,]*)\s*(k|million)\b", t)
+    if m:
+        val = int(m.group(1).replace(",", ""))
+        return val * (1_000 if m.group(2) == "k" else 1_000_000)
+    # 5) bare plausible amount (not a model year, not phone-like)
+    for m in re.finditer(r"(\d[\d,]*)(?![a-z])", t):
         raw = m.group(1)
         val = int(raw.replace(",", ""))
-        unit = m.group(2)
-        if unit == "k":
-            return val * 1_000
-        if unit in ("lakh", "lac"):
-            return int(val * 100_000 / USD_TO_PKR)
-        if unit == "million":
-            return val * 1_000_000
-        if val < 1_000:
+        if val < 1_000 or val > 200_000:
             continue
-        is_year = "," not in raw and len(raw) == 4 and 1990 <= val <= 2035
-        if is_year:
-            before = t[max(0, m.start() - 24):m.start()]
-            after = t[m.end():m.end() + 12]
-            if money_ctx.search(before) or re.match(r"\s*(dollars?|usd)\b", after):
-                return val
-            continue  # model year, not money — keep scanning
+        if "," not in raw and len(raw) == 4 and 1990 <= val <= 2035:
+            continue  # model year
         return val
     return None
+
+
+def _lakh_hint(text: str):
+    """Original PKR lakh figure the customer stated, for honest echo."""
+    import re
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(?:lakh|lac)\b", text.lower())
+    return m.group(1) if m else None
+
+
+def parse_transmission(text: str):
+    t = text.lower()
+    if "automatic" in t or "auto transmission" in t:
+        return "automatic"
+    if "manual" in t:
+        return "manual"
+    return None
+
+
+_ROMAN_URDU_STRONG = ("mujhe", "chahiye", "batao", "dikhao", "kitna", "kitni",
+                      "assalam", "shukriya", "meherbani", "gari", "gaari",
+                      "mera budget", "meri", "karna hai", "hoga", "kal ",
+                      "aaj ", "dobara", "wala", "wali", " hai?", " kya hai")
+_ROMAN_URDU_WEAK = (" hai", " hain", " kya", " aap", " mera", " kal", " aaj",
+                    " nahi", " kar ", " do ", " me ")
+
+
+def detect_roman_urdu(text: str) -> bool:
+    """Roman Urdu input gets a Roman Urdu reply even when the UI toggle
+    is set to English (review 2026-12-30)."""
+    t = " " + text.lower().strip() + " "
+    if any(w in t for w in _ROMAN_URDU_STRONG):
+        return True
+    return sum(1 for w in _ROMAN_URDU_WEAK if w in t) >= 2
 
 
 _BODY_TYPES = ["suv", "sedan", "hatchback", "coupe", "pickup", "van", "crossover"]
@@ -152,28 +209,39 @@ def _slot_key(slot: str) -> tuple[int, int]:
 
 
 def _parse_slot_pick(message: str, slots: list[str]) -> str | None:
-    """The offered slot the customer named ('1pm', 'at 4', 'the second
-    one', 'earliest'), else None."""
+    """The offered slot the customer named, else None.
+
+    A slot needs slot context: am/pm, 'at 1', '1 baje', first/second, or a
+    short message that is only the time. Bare numbers inside a question
+    ("2024 Tesla Model 3 hai?") are NEVER a slot pick — that false-booking
+    path is closed (review 2026-12-30)."""
     import re
-    t = message.lower()
+    t = message.lower().strip()
     by_key = {_slot_key(s): s for s in slots}
-    for m in re.finditer(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", t):
-        h = int(m.group(1))
-        mi = int(m.group(2) or 0)
-        mer = (m.group(3) or "").lower()
-        if mer == "pm" and h != 12:
-            h += 12
-        elif mer == "am" and h == 12:
-            h = 0
-        elif not mer and m.group(2) is None and 1 <= h <= 6:
-            h += 12  # bare 'at 1' / 'at 4' reads as PM, like callback times (7-11 stay AM)
-        if (h, mi) in by_key:
-            return by_key[(h, mi)]
-    if re.search(r"\b(first|earliest)\b", t):
+    patterns = [
+        r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b",
+        r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b",
+        r"\b(\d{1,2})(?::(\d{2}))?\s*baje\b",
+    ]
+    if len(t.split()) <= 4 and "?" not in t:
+        patterns.append(r"^\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*$")
+    for pat in patterns:
+        for m in re.finditer(pat, t):
+            h = int(m.group(1)); mi = int(m.group(2) or 0)
+            mer = (m.group(3) or "").lower() if m.lastindex and m.lastindex >= 3 else ""
+            if mer == "pm" and h != 12:
+                h += 12
+            elif mer == "am" and h == 12:
+                h = 0
+            elif not mer and m.group(2) is None and 1 <= h <= 6:
+                h += 12
+            if (h, mi) in by_key:
+                return by_key[(h, mi)]
+    if re.search(r"\b(first|earliest|pehla)\b", t):
         return slots[0]
-    if re.search(r"\bsecond\b", t) and len(slots) > 1:
+    if re.search(r"\b(second|doosra|dusra)\b", t) and len(slots) > 1:
         return slots[1]
-    if re.search(r"\b(third|latest|last)\b", t):
+    if re.search(r"\b(third|latest|last|teesra|tisra)\b", t):
         return slots[-1]
     return None
 
@@ -183,20 +251,35 @@ _AFFIRM_RE = None  # compiled lazily below
 
 def _is_affirmation(message: str) -> bool:
     import re
+    t = message.lower().strip()
+    if "?" in t or len(t.split()) > 6:
+        return False
     return bool(re.search(
-        r"\b(yes|yeah|yep|sure|ok|okay|book|confirm|please|go ahead|"
-        r"sounds good|perfect|great|do it|that works|works for me)\b",
-        message.lower()))
+        r"\b(yes|yeah|yep|sure|ok|okay|book|confirm|go ahead|han|haan|"
+        r"theek hai|kar do|book kar do|sounds good|that works)\b", t))
+
+
+_KNOWN_MAKES = ("tesla", "toyota", "honda", "kia", "hyundai", "ford", "jeep",
+                "nissan", "bmw", "mercedes", "audi", "volkswagen", "mazda",
+                "subaru", "chevrolet", "dodge", "gmc", "lexus", "acura",
+                "volvo", "porsche", "sportage", "rav4", "civic", "corolla",
+                "cr-v", "tucson", "rogue", "wrangler", "accord", "f-150")
 
 
 def _looks_like_new_query(message: str) -> bool:
     """Fresh shopping signals — a message carrying these is a new search,
-    not a slot confirmation (unless it also names a slot)."""
+    not a slot confirmation (unless it also names a slot with context)."""
     import re
     t = message.lower()
+    if "?" in t:
+        return True
+    if any(re.search(r"\b" + re.escape(w) + r"\b", t) for w in _KNOWN_MAKES):
+        return True
     return bool(re.search(
         r"(\$|\bunder\b|\bmiles?\b|\bsuv\b|\bsedan\b|\bshow me\b|\bwhat about\b|"
-        r"\bprice\b|\bcheaper\b|\banother\b|\bmore options\b|\bbudget\b)", t))
+        r"\bprice\b|\bcheaper\b|\banother\b|\bmore options\b|\bbudget\b|"
+        r"\bhai\b|\bkya\b|\bchahiye\b|\bdikhao\b|\bblack\b|\bwhite\b|"
+        r"\bautomatic\b|\bmanual\b|\bavailable\b)", t))
 
 
 def _pick_vehicle(message: str, vehicles: list[dict]) -> dict:
@@ -264,11 +347,64 @@ def _detect_testdrive_booking(message: str, phone: str):
     if not pending or not pending.get("vehicles"):
         return None
     slot = _parse_slot_pick(message, pending["slots"])
-    if slot:
+    t = message.lower()
+    explicit_book = any(w in t for w in ("book", "test drive", "confirm", "kar do"))
+    if slot and "?" not in t and (explicit_book or not _looks_like_new_query(message)):
         return slot, _pick_vehicle(message, pending["vehicles"])
-    if _is_affirmation(message) and not _looks_like_new_query(message):
+    if _looks_like_new_query(message):
+        # A fresh question ("2024 Tesla Model 3 hai?") is not a booking.
+        # The stale offer is dropped so a later "yes" cannot book it.
+        _PENDING_TESTDRIVE.pop(phone, None)
+        return None
+    if _is_affirmation(message):
         return pending["slots"][0], _pick_vehicle(message, pending["vehicles"])
     return None
+
+
+def _testdrive_date(message: str, tz):
+    """Date the customer asked for: kal/tomorrow, aaj/today, a named
+    weekday, else next Saturday. 'Kal' is tomorrow — never Saturday
+    (review 2026-12-30)."""
+    from datetime import timedelta
+    t = message.lower()
+    today = timeutil.now_in(tz).date()
+    if "kal" in t.split() or "tomorrow" in t:
+        d = today + timedelta(days=1)
+    elif "aaj" in t.split() or "today" in t:
+        d = today
+    else:
+        d = None
+        for wname, widx in _WEEKDAY_IDX.items():
+            if wname in t:
+                d = today + timedelta(days=(widx - today.weekday()) % 7 or 7)
+                break
+        if d is None:
+            d = timeutil.next_saturday(tz)
+    return d, f"{d.strftime('%A')}, {d.strftime('%b')} {d.day}"
+
+
+def _specific_vehicle_query(graph, message: str):
+    """(matched_vehicles, query_label) when the customer named a specific
+    make/model. Tesla/BMW/etc. not in stock -> ([], 'Tesla') so the reply
+    answers honestly instead of booking a different car."""
+    t = message.lower()
+    inventory = G.vehicles_in_budget(graph, 10_000_000, limit=50)
+    matched = []
+    label = None
+    import re
+    for v in inventory:
+        make = (v.get("make") or "").lower()
+        model = (v.get("model") or "").lower()
+        if model and re.search(r"\b" + re.escape(model) + r"\b", t):
+            matched.append(v); label = f"{v.get('make')} {v.get('model')}"
+        elif make and len(make) > 2 and re.search(r"\b" + re.escape(make) + r"\b", t):
+            matched.append(v); label = v.get("make")
+    if matched:
+        return matched, label
+    for make in _KNOWN_MAKES:
+        if re.search(r"\b" + re.escape(make) + r"\b", t):
+            return [], make.title()
+    return None, None
 
 
 def sales_agent(graph, phone: str, name: str, message: str, customer: dict | None,
@@ -279,31 +415,56 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
     if budget is None:
         budget = (customer or {}).get("budget") or 35_000
     body_type, colour = parse_vehicle_filters(message)
+    transmission = parse_transmission(message)
+    stated = {"budget": budget if budget_from_text else None,
+              "colour": colour, "body_type": body_type,
+              "transmission": transmission}
     max_mileage = parse_mileage_cap(message)
     title_status = parse_title_filter(message)
-    # Carry forward filters the customer stated earlier (never loosen silently).
+    # Carry forward stated filters: customer record first (survives
+    # serverless instances), then this instance's session memory.
     last = _LAST_FILTERS.get(phone) or {}
-    carried = {k: v for k, v in last.items() if v}
+    cust = customer or {}
+    carried = {}
     if not body_type:
-        body_type = last.get("body_type")
+        body_type = cust.get("pref_body_type") or last.get("body_type")
+        if body_type: carried["body_type"] = body_type
     if not colour:
-        colour = last.get("colour")
+        colour = cust.get("pref_colour") or last.get("colour")
+        if colour: carried["colour"] = colour
+    if not transmission:
+        transmission = cust.get("pref_transmission") or last.get("transmission")
+        if transmission: carried["transmission"] = transmission
     if max_mileage is None:
         max_mileage = last.get("max_mileage")
     if not title_status:
         title_status = last.get("title_status")
     _LAST_FILTERS[phone] = {"body_type": body_type, "colour": colour,
+                            "transmission": transmission,
                             "max_mileage": max_mileage, "title_status": title_status}
-    vehicles = G.vehicles_in_budget(graph, budget, body_type=body_type, colour=colour,
-                                    max_mileage=max_mileage, title_status=title_status)
+    # Persist what the customer stated so Customer Notes + next turn agree.
+    if any(stated.values()):
+        try:
+            G.update_customer_preferences(graph, phone, name, **stated)
+        except Exception:
+            pass
+    specific, specific_label = _specific_vehicle_query(graph, message)
+    if specific is not None:
+        vehicles = specific
+    else:
+        vehicles = G.vehicles_in_budget(graph, budget, body_type=body_type, colour=colour,
+                                        max_mileage=max_mileage, title_status=title_status)
     history = G.customer_history(graph, phone)
     desc = _describe_filters(body_type, colour, max_mileage, title_status)
-    no_match = bool(desc and not vehicles)
+    if specific is not None and not vehicles:
+        desc = specific_label or desc
+    no_match = bool((desc or specific is not None) and not vehicles)
     alternatives = []
     if no_match:
-        # Loosen the specific filters for alternatives — still budget-bound,
-        # and always labeled as alternatives, never presented as matches.
+        # Alternatives keep the stated colour + budget; other colours are
+        # never silently substituted for a black request.
         alternatives = G.vehicles_in_budget(graph, budget, colour=colour)[:3]
+        alternatives = [v for v in alternatives if v not in vehicles]
     wants_test_drive = "test drive" in message.lower() or "test-drive" in message.lower()
     context = {
         "message": message,
@@ -312,26 +473,56 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
         "history": history,
         "returning": returning,
         "filters": {"body_type": body_type, "colour": colour, "budget": budget,
+                    "transmission": transmission,
                     "max_mileage": max_mileage, "title_status": title_status},
         "alternatives": alternatives,
-        # Structured no-match flag: heuristic builds a clean message;
-        # the LLM path adds a "say it honestly, then label alternatives" rule.
         "no_match": {"desc": desc, "budget": budget} if no_match else None,
     }
-    reply, provider = llm.draft_reply("sales", context, lang)
-    # Weekend test-drive offer: deterministic, in the workspace timezone.
-    # The offer is stored per phone so the customer's next message can
-    # complete the booking; if THIS message already names a slot
-    # ("book the RAV4 Saturday 1pm"), book it right away. A test-drive
-    # request gets a concise reply — acknowledge the chosen vehicle and
-    # offer slots directly, never re-list the whole inventory.
+    # Deterministic sales reply: prices, availability and booking claims
+    # come only from inventory/actions, never from an LLM (review
+    # 2026-12-30: invented $23,800 Sportage, invented booking, phone
+    # number read as budget). Money/booking facts are not LLM territory.
+    if lang == "ur":
+        reply, provider = llm.heuristic_reply_ur("sales", context), "heuristic-ur"
+    else:
+        reply, provider = llm.heuristic_reply("sales", context), "heuristic"
+    # Honest preference echo: budget (with PKR lakh if stated), colour,
+    # transmission. Inventory does not list transmission, so say so —
+    # never confirm "automatic" for a car whose record does not say it.
+    notes = []
+    lakh = _lakh_hint(message)
+    if budget_from_text or carried or cust.get("budget"):
+        if lang == "ur":
+            btxt = (f"PKR {lakh} lakh (takreeban ${budget:,})" if lakh
+                    else f"${budget:,}")
+            bits = [f"budget {btxt}"]
+            if colour: bits.append(f"colour {colour}")
+            if transmission: bits.append(f"transmission {transmission}")
+            notes.append("Me ne note kar liya hai: " + ", ".join(bits) + ".")
+        else:
+            btxt = (f"PKR {lakh} lakh (about ${budget:,})" if lakh
+                    else f"${budget:,}")
+            bits = [f"budget {btxt}"]
+            if colour: bits.append(f"colour {colour}")
+            if transmission: bits.append(f"transmission {transmission}")
+            notes.append("Noted: " + ", ".join(bits) + ".")
+    if transmission:
+        notes.append(
+            "Ek sach baat: hamari inventory listing me transmission darj nahi hai, "
+            f"is liye me kisi gari ko {transmission} confirm nahi kar sakta — "
+            "aap ki pasand note kar li hai, team confirm karke batayegi."
+            if lang == "ur" else
+            "One honest note: our inventory listing does not record transmission, "
+            f"so I cannot confirm any listed car is {transmission} — your "
+            "preference is noted and the team will confirm.")
+    if notes:
+        reply += "\n\n" + "\n".join(notes)
     td_actions = []
-    if wants_test_drive and (vehicles or alternatives):
-        sat = timeutil.next_saturday(tz)
-        sat_label = f"Saturday, {sat.strftime('%b')} {sat.day}"
+    if wants_test_drive and vehicles:
+        td_date, date_label = _testdrive_date(message, tz)
         zone = timeutil.now_in(tz).strftime("%Z")
-        pending = {"vehicles": vehicles or alternatives,
-                   "date": sat.isoformat(), "date_label": sat_label,
+        pending = {"vehicles": vehicles,
+                   "date": td_date.isoformat(), "date_label": date_label,
                    "slots": list(_OFFERED_SLOTS)}
         _PENDING_TESTDRIVE[phone] = pending
         chosen = _pick_vehicle(message, pending["vehicles"])
@@ -346,23 +537,18 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
             td_actions.append(action)
         elif lang == "ur":
             reply = (f"Bohat acha intekhab — {label} test drive ke liye "
-                     f"available hai. Is {sat_label} ko 10:00 AM, 1:00 PM aur "
+                     f"available hai. {date_label} ko 10:00 AM, 1:00 PM aur "
                      f"4:00 PM {zone} ke slots hain — konsa book karun?")
-            td_actions.append("offered weekend test-drive slots")
+            td_actions.append("offered test-drive slots")
         else:
             reply = (f"Great choice — the {label} is available for a test "
-                     f"drive. We have slots this {sat_label} at 10:00 AM, "
+                     f"drive. We have slots on {date_label} at 10:00 AM, "
                      f"1:00 PM and 4:00 PM {zone} — want me to book one?")
-            td_actions.append("offered weekend test-drive slots")
-    elif budget_from_text:
-        # Echo the interpreted budget so silent fallbacks stop looking arbitrary.
-        reply += ("\n\nMe ne aapka budget ${:,} samjha hai — agar ye ghalat hai to bata dein.".format(budget)
-                  if lang == "ur"
-                  else "\n\nI'm using a budget of ${:,} — tell me if that's off.".format(budget))
+            td_actions.append("offered test-drive slots")
     if no_match:
         actions = [f"no {desc} vehicles found within budget ${budget:,} (honest no-match)"]
         if alternatives:
-            actions.append(f"showed {len(alternatives)} labeled alternatives (specific filters loosened)")
+            actions.append(f"showed {len(alternatives)} labeled alternatives (colour+budget kept)")
     else:
         actions = [f"recommended {len(vehicles)} vehicles within budget ${budget:,}" +
                    (f" matching {desc}" if desc else "")]
@@ -372,6 +558,8 @@ def sales_agent(graph, phone: str, name: str, message: str, customer: dict | Non
                        context_used={"vehicles": len(vehicles),
                                      "past_conversations": len(history["conversations"]),
                                      "filters": desc or "none",
+                                     "budget": budget, "colour": colour,
+                                     "transmission": transmission,
                                      "filters_carried": carried},
                        actions=actions)
 
@@ -423,30 +611,67 @@ def policy_agent(graph, phone: str, name: str, message: str, customer: dict | No
                        context_used={"policies": len(policies)}, actions=[])
 
 
+def _finance_amounts(message: str, customer: dict | None):
+    """(price, down_payment, months, rate, down_was_stated).
+
+    A stated down payment is used exactly — never replaced by 20%
+    (review 2026-12-30: $5,000 stated, chat used $5,300)."""
+    import re
+    t = _strip_phone_like(message)
+    down = None
+    for pat in (r"\$\s*(\d[\d,]*)\s*(?:k)?\s*(?:down\s?payment|down|advance)\b",
+                r"\b(?:down\s?payment|down|advance)\b\W{0,12}\$?\s*(\d[\d,]*)\s*(k)?\b"):
+        m = re.search(pat, t)
+        if m:
+            down = int(m.group(1).replace(",", ""))
+            if m.lastindex and m.lastindex >= 2 and m.group(2):
+                down *= 1_000
+            t = t[:m.start()] + " " + t[m.end():]
+            break
+    price = _budget_from_text(t)
+    if price is None:
+        price = (customer or {}).get("budget") or 35_000
+    months = 60
+    m = re.search(r"\b(\d{1,2})\s*(?:months?|mahine|mahinay)\b", t)
+    if m and 6 <= int(m.group(1)) <= 96:
+        months = int(m.group(1))
+    rate = 8.9
+    m = re.search(r"\b(\d+(?:\.\d+)?)\s*%\s*(?:apr|interest)?", t)
+    if m and 0 < float(m.group(1)) <= 30:
+        rate = float(m.group(1))
+    down_stated = down is not None
+    if down is None:
+        down = round(float(price) * 0.20)
+    return float(price), float(down), months, rate, down_stated
+
+
 def finance_agent(graph, phone: str, name: str, message: str, customer: dict | None,
                    returning: bool = False, lang: str = "en") -> AgentResult:
-    """Financing answers: payment quote on the customer's budget using the
-    same finance-quote logic as the /api/finance/quote calculator (8.9% APR
-    reducing balance, 60 months, 20% down payment). Deterministic template —
-    money math never goes through the LLM."""
-    budget = (customer or {}).get("budget") or _budget_from_text(message) or 35_000
-    price = float(budget)
-    down_payment = round(price * 0.20)
-    months, rate = 60, 8.9
+    """Financing answers with the same quote logic as the calculator.
+    Deterministic — money math never goes through the LLM, and a stated
+    down payment/price is used exactly as stated."""
+    price, down_payment, months, rate, down_stated = _finance_amounts(message, customer)
     q = G.finance_quote(price, down_payment, months, rate)
+    pct = round(100 * q["down_payment"] / q["price"]) if q["price"] else 0
     if lang == "ur":
+        down_line = (f"- Down payment (aap ne bataya): ${q['down_payment']:,}"
+                     if down_stated else
+                     f"- Down payment (20%): ${q['down_payment']:,}")
         reply = (
             f"Assalam-o-Alaikum {name}! ${q['price']:,} ki gari ke liye financing estimate:\n\n"
-            f"- Down payment (20%): ${q['down_payment']:,}\n"
+            f"{down_line}\n"
             f"- Finance honay wali raqam: ${q['financed']:,}\n"
             f"- Muddat: {q['months']} mahine @ {q['annual_rate_pct']}% APR (reducing balance)\n"
             f"- **Monthly payment: ${q['emi']:,}**\n"
             f"- Kul adaigi: ${q['total_payable']:,} (kul sood ${q['total_interest']:,})\n\n"
             f"{q['note']}")
     else:
+        down_line = (f"- Down payment (as you stated): ${q['down_payment']:,}"
+                     if down_stated else
+                     f"- Down payment (20%): ${q['down_payment']:,}")
         reply = (
             f"Here is a financing estimate for a car at ${q['price']:,}:\n\n"
-            f"- Down payment (20%): ${q['down_payment']:,}\n"
+            f"{down_line}\n"
             f"- Amount financed: ${q['financed']:,}\n"
             f"- Term: {q['months']} months @ {q['annual_rate_pct']}% APR, reducing balance\n"
             f"- **Monthly payment: ${q['emi']:,}**\n"
@@ -454,7 +679,9 @@ def finance_agent(graph, phone: str, name: str, message: str, customer: dict | N
             f"{q['note']}")
     return AgentResult(
         agent="finance", reply=reply, provider="heuristic",
-        context_used={"budget": budget, "quote": f"payment ${q['emi']:,}/mo x {q['months']} mo"},
+        context_used={"budget": q["price"], "down_payment": q["down_payment"],
+                      "down_stated": down_stated,
+                      "quote": f"payment ${q['emi']:,}/mo x {q['months']} mo"},
         actions=[f"quoted finance: payment ${q['emi']:,} x {q['months']} months on ${q['price']:,}"])
 
 
@@ -488,7 +715,7 @@ _CALLBACK_STRONG_RE = _re.compile(
     _re.I)
 _CALLBACK_WEAK_RE = _re.compile(r"\b(call\s+me|ring\s+me)\b", _re.I)
 _CALLBACK_TIME_HINT_RE = _re.compile(
-    r"\b(tomorrow|today|in\s+\d+\s*(?:hours?|hrs?|minutes?|mins?)|"
+    r"\b(tomorrow|today|kal|aaj|parson|in\s+\d+\s*(?:hours?|hrs?|minutes?|mins?)|"
     r"monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", _re.I)
 _CALLBACK_STAFF = "Ryan Brooks"  # same default advisor as CallbackIn (main.py)
 _WEEKDAY_IDX = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
@@ -580,9 +807,12 @@ def _parse_callback_when(message: str, now: _dt):
     hour, minute = clock if clock else (10, 0)
     base = None
     weekday_named = False
-    if "tomorrow" in t:
+    words = t.split()
+    if "tomorrow" in t or "kal" in words:
         base = (now + _td(days=1)).date()
-    elif "today" in t:
+    elif "parson" in words:
+        base = (now + _td(days=2)).date()
+    elif "today" in t or "aaj" in words:
         base = now.date()
     else:
         for wname, widx in _WEEKDAY_IDX.items():
@@ -716,7 +946,7 @@ def _staff_time_signal(text: str) -> bool:
     t = text.lower()
     return bool(_parse_clock_time(t) or _CALLBACK_TIME_HINT_RE.search(t)
                 or _re.search(r"\bby\s+(?:tomorrow|today|tonight|"
-                              r"monday|tuesday|wednesday|thursday|friday|"
+                              r"monday|tuesday|wednesday|thursday|friday|kal|aaj|"
                               r"saturday|sunday|end of)\b", t)
                 or _re.search(r"\btonight\b", t))
 
@@ -851,6 +1081,9 @@ def handle_message(graph, phone: str, name: str, message: str,
     parsed and confirmed in that zone (demo default America/New_York).
     """
     tz = timeutil.tz_for(timezone)
+    # Roman Urdu input -> Roman Urdu reply, whatever the UI toggle says.
+    if detect_roman_urdu(message):
+        lang = "ur"
     customer = G.find_customer_by_phone(graph, phone)
 
     # Session-name precedence (diagnosis Finding 3): a name stated in THIS
@@ -898,6 +1131,8 @@ def handle_message(graph, phone: str, name: str, message: str,
         # so plainly instead of silently booking a different day.
         roll_note = _rollover_note(rolled_from, timeutil.now_in(tz), lang)
         if lang == "ur":
+            when_label = (when_label.replace("tomorrow", "kal")
+                          .replace("today", "aaj"))
             reply = (f"Pakka {display_name}, "
                      + (f"{roll_note}, is liye hum aap ko {when_label} call back "
                         f"karenge" if roll_note else

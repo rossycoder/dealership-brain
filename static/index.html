@@ -3073,7 +3073,8 @@ async function showMemory(phone){
       ${(j.pending_callbacks||[]).map(x=>`<div class="sub">📞 ${esc(x.topic)} — ${esc(x.staff)} · due ${fmtWhen(x.promised_at)}</div>`).join('')||''}
       ${(!j.pending_promises?.length&&!j.pending_callbacks?.length)?'<div class="sub">None pending.</div>':''}
       <div class="memsec">🔮 What they seem to like</div>
-      <div class="sub">Body types: ${(j.inferred_preferences.preferred_body_types||[]).map(esc).join(', ')||'—'}<br>
+      <div class="sub">Stated: ${[j.inferred_preferences.stated_budget?('budget $'+Number(j.inferred_preferences.stated_budget).toLocaleString()):'',j.inferred_preferences.stated_colour||'',j.inferred_preferences.stated_body_type||'',j.inferred_preferences.stated_transmission||''].filter(Boolean).map(esc).join(' · ')||'—'}<br>
+      Body types: ${(j.inferred_preferences.preferred_body_types||[]).map(esc).join(', ')||'—'}<br>
       Makes: ${(j.inferred_preferences.preferred_makes||[]).map(esc).join(', ')||'—'}</div>
       <div class="sub" style="color:var(--faint);margin-top:6px">${esc(j.memory_note||'')}</div>`;
   }catch(e){$('memCard').innerHTML=`<div style="color:var(--bad)">Failed: ${esc(e.message)}</div>`;}

@@ -104,7 +104,36 @@ class MemoryGraph:
         _, n = found[0]
         p = n["props"]
         return {"name": p.get("name"), "budget": p.get("budget"),
-                "segment": p.get("segment"), "phone": phone}
+                "segment": p.get("segment"), "phone": phone,
+                "pref_colour": p.get("pref_colour"),
+                "pref_body_type": p.get("pref_body_type"),
+                "pref_transmission": p.get("pref_transmission")}
+
+    def update_customer_preferences(self, phone, name, budget=None,
+                                    colour=None, body_type=None,
+                                    transmission=None):
+        """Persist stated budget/preferences on the customer record so
+        Customer Notes and the next turn agree (review 2026-12-30:
+        Budget $0 / Preferences empty after the customer stated both)."""
+        found = self._find("Customer", phone=phone)
+        if found:
+            _, n = found[0]
+        else:
+            nid = self._add_node("Customer", {"phone": phone, "name": name,
+                                              "segment": "new"})
+            n = self._nodes[nid]
+        props = n["props"]
+        if name and not props.get("name"):
+            props["name"] = name
+        if budget:
+            props["budget"] = int(budget)
+        if colour:
+            props["pref_colour"] = colour
+        if body_type:
+            props["pref_body_type"] = body_type
+        if transmission:
+            props["pref_transmission"] = transmission
+        return self.find_customer_by_phone(phone)
 
     def customer_history(self, phone, limit=5):
         found = self._find("Customer", phone=phone)
