@@ -875,11 +875,19 @@ class MemoryGraph:
         # Backup approver: the desk person who is not in the deal,
         # named at the start of the shift (operator rule).
         self._add_node("Staff", {"name": "Mike Torres", "role": "used_car_manager"})
+        # Morning owner: the internet-side opener who owns the morning
+        # list before doors — deliberately not the desk manager.
+        self._add_node("Staff", {"name": "Dana Cole", "role": "internet_manager"})
         self._add_node("WorkspaceSettings",
                        {"id": "settings", "manager_name": "Sarah Mitchell",
                         "backup_approver": "Mike Torres",
                         "after_hours_rule": "morning_owner",
-                        "after_hours_start": 20})
+                        "after_hours_start": 20,
+                        "morning_owner": "Dana Cole",
+                        "service_rings_from": "07:30",
+                        "list_ready_by": "08:30",
+                        "doors_open": "09:00",
+                        "sweep_time": "10:00"})
 
         for topic, content in [
             ("warranty", "All vehicles include a 3-year / 36,000-mile powertrain warranty. Extended warranty available up to 5 years."),
@@ -1029,3 +1037,11 @@ class MemoryGraph:
                                    "deadline_at": biz(-6, 15, 0), "created_at": biz(-7, 10, 30),
                                    "status": "done", "done_at": biz(-6, 14, 5),
                                    "source": "staff", "callback_id": ""})
+        # Due this morning (9:30) so the Morning Board's first-three
+        # calls and the untouched-at-10 strip have something real.
+        self._add_node("Promise", {"id": "PR-5", "customer_phone": "+12145550120",
+                                   "customer_name": "David Thompson", "staff": "Jake Turner",
+                                   "promise": "Call David Thompson with the trade-in number",
+                                   "deadline_at": biz(0, 9, 30), "created_at": biz(-1, 16, 45),
+                                   "status": "pending", "source": "staff",
+                                   "callback_id": ""})

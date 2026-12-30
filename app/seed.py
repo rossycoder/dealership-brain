@@ -47,11 +47,17 @@ def seed():
                (:Staff {name:'Jake Turner', role:'sales_agent'}),
                (:Staff {name:'Ryan Brooks', role:'service_advisor'}),
                (:Staff {name:'Mike Torres', role:'used_car_manager'}),
+               (:Staff {name:'Dana Cole', role:'internet_manager'}),
                (:WorkspaceSettings {id:'settings',
                                     manager_name:'Sarah Mitchell',
                                     backup_approver:'Mike Torres',
                                     after_hours_rule:'morning_owner',
-                                    after_hours_start:20})
+                                    after_hours_start:20,
+                                    morning_owner:'Dana Cole',
+                                    service_rings_from:'07:30',
+                                    list_ready_by:'08:30',
+                                    doors_open:'09:00',
+                                    sweep_time:'10:00'})
     """)
 
     # --- Policies (Company Brain knowledge) ---
@@ -201,11 +207,16 @@ def seed():
                (:Promise {id:'PR-4', customer_phone:'+16145550111', customer_name:'John Miller',
                           staff:'Ryan Brooks', promise:'Confirm the RAV4 service loaner for Monday',
                           deadline_at: $d4, created_at: $c4, status:'done', done_at: $k4,
+                          source:'staff', callback_id:''}),
+               (:Promise {id:'PR-5', customer_phone:'+12145550120', customer_name:'David Thompson',
+                          staff:'Jake Turner', promise:'Call David Thompson with the trade-in number',
+                          deadline_at: $d5, created_at: $c5, status:'pending',
                           source:'staff', callback_id:''})
         """, params={"d1": biz(-1, 17, 0), "c1": biz(-3, 10, 0),
                      "d2": biz(2, 17, 0), "c2": biz(-1, 11, 0),
                      "d3": biz(-4, 12, 0), "c3": biz(-5, 9, 0), "k3": biz(-4, 11, 15),
-                     "d4": biz(-6, 15, 0), "c4": biz(-7, 10, 30), "k4": biz(-6, 14, 5)})
+                     "d4": biz(-6, 15, 0), "c4": biz(-7, 10, 30), "k4": biz(-6, 14, 5),
+                     "d5": biz(0, 9, 30), "c5": biz(-1, 16, 45)})
 
     # --- Service history (FICTIONAL): days since last service per vehicle ---
     _D = 24 * 3600 * 1000

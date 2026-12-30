@@ -775,12 +775,14 @@ def list_callbacks(graph):
     res = graph.query(
         """MATCH (c:Callback) RETURN c.id, c.customer_phone, c.customer_name,
            c.staff, c.topic, c.promised_at, c.created_at, c.status,
-           c.done_at, c.done_on_time ORDER BY c.promised_at""")
+           c.done_at, c.done_on_time, c.reassigned_at_ms
+           ORDER BY c.promised_at""")
     out = []
     for r in res.result_set:
         p = {"id": r[0], "customer_phone": r[1], "customer_name": r[2], "staff": r[3],
              "topic": r[4], "promised_at": r[5], "created_at": r[6], "status": r[7],
-             "done_at": r[8], "done_on_time": r[9]}
+             "done_at": r[8], "done_on_time": r[9],
+             "reassigned_at_ms": r[10] if len(r) > 10 else None}
         if p["status"] == "pending" and (p["promised_at"] or 0) < now:
             p["overdue"] = True
             p["overdue_ms"] = now - p["promised_at"]
@@ -904,13 +906,14 @@ def list_promises(graph):
     res = graph.query(
         """MATCH (p:Promise) RETURN p.id, p.customer_phone, p.customer_name,
            p.staff, p.promise, p.deadline_at, p.created_at, p.status,
-           p.source, p.callback_id, p.done_at
+           p.source, p.callback_id, p.done_at, p.reassigned_at_ms
            ORDER BY p.deadline_at""")
     out = []
     for r in res.result_set:
         p = {"id": r[0], "customer_phone": r[1], "customer_name": r[2], "staff": r[3],
              "promise": r[4], "deadline_at": r[5], "created_at": r[6], "status": r[7],
-             "source": r[8], "callback_id": r[9], "done_at": r[10]}
+             "source": r[8], "callback_id": r[9], "done_at": r[10],
+             "reassigned_at_ms": r[11] if len(r) > 11 else None}
         p["done_on_time"] = bool(p["status"] == "done" and p["done_at"]
                                  and p["done_at"] <= (p["deadline_at"] or 0))
         if p["status"] == "pending" and (p["deadline_at"] or 0) < now:
@@ -1443,7 +1446,28 @@ DEFAULT_SETTINGS = {
     "backup_approver": "",
     "after_hours_rule": "morning_owner",  # | "backup_approves"
     "after_hours_start": 20,              # local hour, workspace timezone
+    # Morning Board (TroyD/Alex, 29 Dec 2026): the opening manager /
+    # internet-side opener owns the morning list — not the desk manager.
+    "morning_owner": "",
+    "service_rings_from": "07:30",        # service phones start ringing
+    "list_ready_by": "08:30",             # morning list done by
+    "doors_open": "09:00",                # doors open
+    "sweep_time": "10:00",                # untouched-at-10 sweep
 }
+
+_TIME_SETTINGS = ("service_rings_from", "list_ready_by", "doors_open",
+                  "sweep_time")
+
+
+def _clean_hhmm(value, default):
+    try:
+        h, m = str(value).strip().split(":")
+        h, m = int(h), int(m)
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return f"{h:02d}:{m:02d}"
+    except Exception:
+        pass
+    return default
 
 APPROVAL_WINDOW_SAME_DAY_MIN = 15
 APPROVAL_WINDOW_NEXT_DAY_MIN = 30
@@ -1463,13 +1487,20 @@ def get_workspace_settings(graph):
             res = graph.query(
                 "MATCH (s:WorkspaceSettings {id: 'settings'}) "
                 "RETURN s.manager_name, s.backup_approver, "
-                "s.after_hours_rule, s.after_hours_start")
+                "s.after_hours_rule, s.after_hours_start, "
+                "s.morning_owner, s.service_rings_from, s.list_ready_by, "
+                "s.doors_open, s.sweep_time")
             if res.result_set:
                 r = res.result_set[0]
                 out.update({"manager_name": r[0] or "",
                             "backup_approver": r[1] or "",
                             "after_hours_rule": r[2] or "morning_owner",
-                            "after_hours_start": r[3] if r[3] is not None else 20})
+                            "after_hours_start": r[3] if r[3] is not None else 20,
+                            "morning_owner": r[4] or "",
+                            "service_rings_from": r[5] or "07:30",
+                            "list_ready_by": r[6] or "08:30",
+                            "doors_open": r[7] or "09:00",
+                            "sweep_time": r[8] or "10:00"})
     except Exception:
         pass
     if out.get("after_hours_rule") not in ("morning_owner", "backup_approves"):
@@ -1478,6 +1509,9 @@ def get_workspace_settings(graph):
         out["after_hours_start"] = max(0, min(23, int(out["after_hours_start"])))
     except Exception:
         out["after_hours_start"] = 20
+    out["morning_owner"] = str(out.get("morning_owner") or "").strip()
+    for k in _TIME_SETTINGS:
+        out[k] = _clean_hhmm(out.get(k), DEFAULT_SETTINGS[k])
     return out
 
 
@@ -1487,7 +1521,7 @@ def set_workspace_settings(graph, fields):
     for k, v in (fields or {}).items():
         if k not in DEFAULT_SETTINGS:
             continue
-        if k in ("manager_name", "backup_approver"):
+        if k in ("manager_name", "backup_approver", "morning_owner"):
             clean[k] = str(v or "").strip()[:80]
         elif k == "after_hours_rule":
             clean[k] = v if v in ("morning_owner", "backup_approves") \
@@ -1497,6 +1531,8 @@ def set_workspace_settings(graph, fields):
                 clean[k] = max(0, min(23, int(v)))
             except Exception:
                 clean[k] = 20
+        elif k in _TIME_SETTINGS:
+            clean[k] = _clean_hhmm(v, DEFAULT_SETTINGS[k])
     merged = {**get_workspace_settings(graph), **clean}
     if _is_memory(graph):
         found = graph._find("WorkspaceSettings", id="settings")
@@ -1510,9 +1546,174 @@ def set_workspace_settings(graph, fields):
                SET s.manager_name = $manager_name,
                    s.backup_approver = $backup_approver,
                    s.after_hours_rule = $after_hours_rule,
-                   s.after_hours_start = $after_hours_start""",
+                   s.after_hours_start = $after_hours_start,
+                   s.morning_owner = $morning_owner,
+                   s.service_rings_from = $service_rings_from,
+                   s.list_ready_by = $list_ready_by,
+                   s.doors_open = $doors_open,
+                   s.sweep_time = $sweep_time""",
             params=merged)
     return merged
+
+
+def morning_board(graph, tz, at_hhmm=None):
+    """The Morning Board (TroyD/Alex whiteboard, 29 Dec 2026).
+
+    One shared board for the whole floor: a column per person, every
+    open promise/callback as a card carrying customer, promise,
+    promised time and the responsible name — no card without both.
+    The list is ready before doors (list_ready_by, default 08:30 for
+    a 09:00 open; service rings from 07:30) with the first three
+    calls on top. Anything still open and already due at the sweep
+    time (default 10:00) lands in the red "Untouched at 10 — needs
+    a name" strip: visibly named, never silently auto-escalated —
+    a person reassigns it. Computed on read from the workspace
+    clock (no cron); `at_hhmm` previews the board at a given local
+    time today, labelled preview by the caller.
+    """
+    from app import timeutil
+    settings = get_workspace_settings(graph)
+    now = timeutil.now_in(tz)
+    preview = False
+    if at_hhmm:
+        hhmm = _clean_hhmm(at_hhmm, "")
+        if hhmm:
+            h, m = (int(x) for x in hhmm.split(":"))
+            now = now.replace(hour=h, minute=m, second=0, microsecond=0)
+            preview = True
+    now_ms = timeutil.to_ms(now)
+    sweep_h, sweep_m = (int(x) for x in settings["sweep_time"].split(":"))
+    sweep_ms = timeutil.to_ms(now.replace(hour=sweep_h, minute=sweep_m,
+                                          second=0, microsecond=0))
+    today = now.date()
+
+    callbacks = list_callbacks(graph)
+    cb_ids = {c.get("id") for c in callbacks}
+    cards = []
+
+    def add(kind, row, text, due_ms):
+        due_ms = int(due_ms or 0)
+        owner = (row.get("staff") or "").strip() or "Unassigned"
+        done = row.get("status") == "done"
+        if done:
+            chip = "Done"
+        elif due_ms and due_ms < now_ms:
+            chip = "Overdue"
+        elif due_ms and timeutil.from_ms(due_ms, tz).date() <= today:
+            chip = "Due this morning"
+        else:
+            chip = "Due later"
+        # Alex, 29 Dec late: board shows current state, log shows
+        # history. A moved card carries "Reassigned HH:MM" beside the
+        # new owner — never the original name; that stays in the
+        # Alert Log behind the board.
+        reassigned_at = int(row.get("reassigned_at_ms") or 0)
+        reassigned_label = ""
+        if reassigned_at:
+            when = timeutil.from_ms(reassigned_at, tz)
+            if when.date() == today:
+                reassigned_label = when.strftime("%H:%M")
+        cards.append({
+            "kind": kind, "id": row.get("id"),
+            "customer_name": row.get("customer_name") or "",
+            "customer_phone": row.get("customer_phone") or "",
+            "text": text or "", "owner": owner,
+            "due_ms": due_ms,
+            "due_label": timeutil.fmt_ms(due_ms, tz) if due_ms else "",
+            "status": row.get("status") or "pending", "chip": chip,
+            "reassigned_label": reassigned_label,
+            "untouched": bool(not done and now_ms >= sweep_ms
+                              and due_ms and due_ms <= sweep_ms),
+        })
+
+    for c in callbacks:
+        if c.get("status") == "done":
+            done_at = int(c.get("done_at") or 0)
+            if not done_at or timeutil.from_ms(done_at, tz).date() != today:
+                continue
+        add("callback", c, c.get("topic"), c.get("promised_at"))
+    for p in list_promises(graph):
+        # A promise linked to a callback is the same commitment —
+        # one card, not two.
+        if p.get("callback_id") and p["callback_id"] in cb_ids:
+            continue
+        if p.get("status") == "done":
+            done_at = int(p.get("done_at") or 0)
+            if not done_at or timeutil.from_ms(done_at, tz).date() != today:
+                continue
+        add("promise", p, p.get("promise"), p.get("deadline_at"))
+
+    cards.sort(key=lambda c: (c["status"] == "done", c["due_ms"] or 0))
+    open_cards = [c for c in cards if c["status"] != "done"]
+    columns = {}
+    for c in cards:
+        columns.setdefault(c["owner"], []).append(c)
+    staff = [s["name"] for s in list_staff(graph) if s.get("name")]
+    for name in staff:
+        columns.setdefault(name, [])
+    return {
+        "ok": True, "preview": preview,
+        "board_time": now.strftime("%H:%M"),
+        "timezone": str(tz), "settings": settings,
+        "morning_owner": settings["morning_owner"],
+        "first_three": open_cards[:3],
+        "untouched": [c for c in open_cards if c["untouched"]],
+        "columns": [{"owner": name, "cards": columns[name]}
+                    for name in sorted(columns)],
+        "staff": staff,
+        "counts": {"open": len(open_cards),
+                   "overdue": sum(1 for c in open_cards
+                                  if c["chip"] == "Overdue"),
+                   "untouched": sum(1 for c in open_cards if c["untouched"])},
+    }
+
+
+def morning_reassign(graph, kind, item_id, to_name, by_name):
+    """Morning owner moves a card to a named person. Recorded in the
+    Alert Log; an empty name is refused — untouched-at-10 is a people
+    problem, so the fix always carries a name."""
+    to_name = (to_name or "").strip()
+    by_name = (by_name or "").strip()
+    if not to_name:
+        return None, "a name is required — pick who owns this now"
+    if kind not in ("promise", "callback"):
+        return None, "unknown card kind"
+    label = "Promise" if kind == "promise" else "Callback"
+    import time as _t
+    reassigned_at_ms = int(_t.time() * 1000)
+    if _is_memory(graph):
+        found = graph._find(label, id=item_id)
+        if not found:
+            return None, "card not found"
+        props = found[0][1]["props"]
+        was = (props.get("staff") or "").strip() or "Unassigned"
+        props["staff"] = to_name
+        props["reassigned_at_ms"] = reassigned_at_ms
+        row = dict(props)
+    else:
+        res = graph.query(
+            f"MATCH (n:{label} {{id: $id}}) RETURN n.staff, "
+            "n.customer_name, n.customer_phone",
+            params={"id": item_id})
+        if not res.result_set:
+            return None, "card not found"
+        was = (res.result_set[0][0] or "").strip() or "Unassigned"
+        row = {"customer_name": res.result_set[0][1],
+               "customer_phone": res.result_set[0][2]}
+        graph.query(
+            f"MATCH (n:{label} {{id: $id}}) SET n.staff = $staff, "
+            "n.reassigned_at_ms = $reassigned_at_ms",
+            params={"id": item_id, "staff": to_name,
+                    "reassigned_at_ms": reassigned_at_ms})
+    record_alert(
+        graph, "morning_reassigned", item_id,
+        row.get("customer_name") or "", row.get("customer_phone") or "",
+        to_name,
+        f"Morning Board: moved from {was} to {to_name}"
+        + (f" by {by_name}" if by_name else ""),
+        "reassigned", 0,
+        f"{was} → {to_name}")
+    return {"kind": kind, "id": item_id, "owner": to_name, "was": was}, None
 
 
 def approval_window_min(created_ms, deadline_ms, tz):

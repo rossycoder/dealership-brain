@@ -955,6 +955,11 @@ class ApprovalSettingsIn(BaseModel):
     backup_approver: str = ""
     after_hours_rule: str = "morning_owner"  # | "backup_approves"
     after_hours_start: int = 20
+    morning_owner: str = ""
+    service_rings_from: str = "07:30"
+    list_ready_by: str = "08:30"
+    doors_open: str = "09:00"
+    sweep_time: str = "10:00"
 
 
 @app.get("/api/workspace/settings")
@@ -972,12 +977,48 @@ def save_settings(body: ApprovalSettingsIn):
     hold for the morning's first owner, or the backup approves that
     night."""
     graph = _need_graph()
-    settings = G.set_workspace_settings(graph, body.dict())
+    settings = G.set_workspace_settings(
+        graph, body.dict(exclude_unset=True))
     return {"ok": True, "settings": settings,
             "note": ("Demo workspace: settings apply right away and "
                      "reset with the demo data."
                      if _current_slug() == "demo" else
                      "Approval settings saved.")}
+
+
+# ---------------------------------------------------------------------------
+# Morning Board — the whiteboard the whole floor can see (TroyD/Alex)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/morning-board")
+def get_morning_board(at: str = ""):
+    """Morning list ready before doors: first three calls on top, a
+    column per person, every card carrying a name and a promised
+    time. `at=HH:MM` previews the board at that local time today
+    (labelled preview) so the 08:30 list and the 10:00 untouched
+    strip can be seen without waiting for the clock."""
+    graph = _need_graph()
+    return G.morning_board(graph, _ws_tz(), at_hhmm=at or None)
+
+
+class MorningReassignIn(BaseModel):
+    kind: str = ""
+    id: str = ""
+    to_name: str = ""
+    by_name: str = ""
+
+
+@app.post("/api/morning-board/reassign")
+def morning_reassign(body: MorningReassignIn):
+    """The morning owner moves a card to a named person. Recorded in
+    the Alert Log; an empty name is refused."""
+    graph = _need_graph()
+    updated, err = G.morning_reassign(graph, body.kind, body.id,
+                                      body.to_name, body.by_name)
+    if err:
+        code = 404 if err == "card not found" else 400
+        return JSONResponse({"ok": False, "error": err}, status_code=code)
+    return {"ok": True, "card": updated}
 
 
 # ---------------------------------------------------------------------------
