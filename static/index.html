@@ -2933,10 +2933,13 @@ async function runTradeIn(){
   box.innerHTML='<span class="spin" style="border-top-color:var(--cy)"></span> valuing…';
   try{
     const body={make:$('tiMake').value.trim(),model:$('tiModel').value.trim(),
-      year:parseInt($('tiYear').value)||2020,mileage_miles:parseInt($('tiMiles').value)||0,
+      year:parseInt($('tiYear').value)||0,mileage_miles:parseInt($('tiMiles').value)||0,
       condition:$('tiCond').value};
+    if(!body.make||!body.model){box.innerHTML='<div style="color:var(--bad)">Please enter the make and model of your car so we can value it.</div>';return;}
+    if(!body.year||body.year<1950||body.year>new Date().getFullYear()+1){box.innerHTML='<div style="color:var(--bad)">Please enter a valid year for your car.</div>';return;}
     const j=await (await fetch('/api/tradein/valuate',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if(j.error){box.innerHTML=`<div style="color:var(--bad)">${esc(j.error)}</div>`;return;}
     box.innerHTML=`<div class="emibox">
       <div style="font-size:12.5px;color:var(--dim);margin-bottom:6px">${esc(j.year)} ${esc(j.make)} ${esc(j.model)} · ${(j.mileage_miles||0).toLocaleString()} miles · ${esc(j.condition)}</div>
       <div class="big">$${j.mid.toLocaleString()}</div>
@@ -3027,6 +3030,7 @@ async function runFinance(){
       months:parseInt($('fnMonths').value)||60,annual_rate_pct:parseFloat($('fnRate').value)||8.9};
     const j=await (await fetch('/api/finance/quote',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    if(j.error){box.innerHTML=`<div style="color:var(--bad)">${esc(j.error)}</div>`;return;}
     box.innerHTML=`<div class="emibox">
       <div style="font-size:12.5px;color:var(--dim)">Monthly payment · ${j.months} months @ ${j.annual_rate_pct}% APR</div>
       <div class="big">$${j.emi.toLocaleString()}<span style="font-size:14px;color:var(--dim)">/mo</span></div>
@@ -3060,7 +3064,7 @@ async function showMemory(phone){
     const vlist=(arr)=>arr.length?arr.map(v=>`${v.year} ${v.make} ${v.model} ($${(v.price||0).toLocaleString()} · ${(v.mileage||0).toLocaleString()} mi · ${v.title_status||''} title)`).join('<br>'):'—';
     const pendingCount=(j.pending_promises||[]).length+(j.pending_callbacks||[]).length;
     const topVehicle=((j.vehicles.interested_in||[])[0])||((j.vehicles.viewed||[])[0])||null;
-    const summaryLine=`${esc(c.name||ph)} is a ${esc(segmentLabel(c.segment))} customer${c.budget?` with a $${Number(c.budget).toLocaleString()} budget`:''}${topVehicle?`, most interested in the ${esc(`${topVehicle.year} ${topVehicle.make} ${topVehicle.model}`)}`:''}. ${pendingCount?`${pendingCount} commitment${pendingCount===1?' is':'s are'} currently being watched for them.`:'No open commitments right now.'}`;
+    const summaryLine=`${esc(c.name||ph)} is ${esc({new:'a new customer',mid:'a mid-range budget customer',premium:'a premium-budget customer',budget:'a budget-focused customer'}[String(c.segment||'').toLowerCase()]||'a customer')}${c.budget?` with a $${Number(c.budget).toLocaleString()} budget`:''}${topVehicle?`, most interested in the ${esc(`${topVehicle.year} ${topVehicle.make} ${topVehicle.model}`)}`:''}. ${pendingCount?`${pendingCount} commitment${pendingCount===1?' is':'s are'} currently being watched for them.`:'No open commitments right now.'}`;
     box.innerHTML=`
       <div class="emibox">
         <div class="big" style="font-size:20px">${esc(c.name||ph)}</div>
@@ -3095,12 +3099,12 @@ async function showLeaderboard(){
     const rows=j.leaderboard||[];
     const medals=['🥇','🥈','🥉'];
     b.innerHTML=`<div style="font-size:13px;color:var(--dim);margin-bottom:10px">
-        Ranked by callbacks made on time and promises kept</div>`+
+        Ranked by callbacks made on time and promises kept · on-time % = on time ÷ callbacks that came due (done + still overdue)</div>`+
       (rows.length?rows.map((s,i)=>`
         <div class="lbrow${i===0?' top1':i===1?' top2':i===2?' top3':''}">
           <div class="lbmedal">${medals[i]||'👤'}</div>
           <div class="who"><b>${esc(s.name)}</b>
-            <div class="sub">${esc(roleLabel(s.role))} · 📞 ${s.cb_done}/${s.cb_total} callbacks done (${s.cb_compliance==null?'no callbacks due yet':s.cb_compliance+'% made on time'}) · 🤝 ${s.pr_kept}/${s.pr_total} promises kept${s.pr_overdue?` · <span style="color:var(--bad)">${s.pr_overdue} promise${s.pr_overdue===1?'':'s'} overdue</span>`:''}</div>
+            <div class="sub">${esc(roleLabel(s.role))} · 📞 ${s.cb_done}/${s.cb_total} callbacks done · ${s.cb_compliance==null?'no callbacks due yet':`on time ${s.cb_on_time}/${s.cb_due??(s.cb_done+(s.cb_overdue||0))} due (${s.cb_compliance}%)`} · 🤝 ${s.pr_kept}/${s.pr_total} promises kept${s.pr_overdue?` · <span style="color:var(--bad)">${s.pr_overdue} promise${s.pr_overdue===1?'':'s'} overdue</span>`:''}</div>
           </div>
           <div class="lbscore">${s.score}<span style="font-size:11px;color:var(--dim);font-weight:600"> pts</span></div>
         </div>`).join(''):'<div style="color:var(--dim)">No staff data.</div>');

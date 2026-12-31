@@ -630,8 +630,11 @@ class TradeInIn(BaseModel):
 @app.post("/api/tradein/valuate")
 def tradein_valuate(body: TradeInIn):
     miles = body.mileage_miles or body.mileage_km
-    return JSONResponse(G.valuate_tradein(body.make, body.model, body.year,
-                                          miles, body.condition))
+    res = G.valuate_tradein(body.make, body.model, body.year,
+                            miles, body.condition)
+    if res.get("error"):
+        return JSONResponse(res, status_code=422)
+    return JSONResponse(res)
 
 
 # ---------------------------------------------------------------------------

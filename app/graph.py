@@ -15,6 +15,8 @@ Memory mode is an honest fallback for serverless (labeled in /api/status).
 import os
 import traceback
 
+from app.memory_graph import normalize_phone
+
 GRAPH_NAME = "dealership_brain"
 
 # Last graph initialization error (for diagnostics via /api/status)
@@ -411,6 +413,7 @@ def ensure_schema(graph):
 # ---------------------------------------------------------------------------
 
 def find_customer_by_phone(graph, phone):
+    phone = normalize_phone(phone)
     if _is_memory(graph):
         return graph.find_customer_by_phone(phone)
     res = graph.query(
@@ -428,6 +431,7 @@ def find_customer_by_phone(graph, phone):
 
 def update_customer_preferences(graph, phone, name, budget=None, colour=None,
                                 body_type=None, transmission=None):
+    phone = normalize_phone(phone)
     if _is_memory(graph):
         return graph.update_customer_preferences(
             phone, name, budget=budget, colour=colour,
@@ -449,6 +453,7 @@ def update_customer_preferences(graph, phone, name, budget=None, colour=None,
 
 
 def customer_history(graph, phone, limit=5):
+    phone = normalize_phone(phone)
     """Past conversations + tickets for a customer (memory across sessions)."""
     if _is_memory(graph):
         return graph.customer_history(phone, limit)
@@ -550,6 +555,7 @@ def churn_risk_customers(graph, limit=5):
 
 
 def record_conversation(graph, phone, name, summary, intent):
+    phone = normalize_phone(phone)
     """Write memory back to the graph after each turn."""
     if _is_memory(graph):
         graph.record_conversation(phone, name, summary, intent)
@@ -566,6 +572,7 @@ def record_conversation(graph, phone, name, summary, intent):
 
 
 def create_ticket(graph, phone, issue, priority="normal"):
+    phone = normalize_phone(phone)
     if _is_memory(graph):
         return graph.create_ticket(phone, issue, priority)
     res = graph.query(
@@ -622,9 +629,9 @@ def _norm_commitment_text(text):
 
 
 def _customer_key(phone, name):
-    phone = str(phone or "").strip()
+    phone = normalize_phone(phone)
     if phone:
-        return "p:" + "".join(ch for ch in phone if ch.isdigit() or ch == "+")
+        return "p:" + phone
     return "n:" + _norm_commitment_text(name)
 
 
@@ -633,8 +640,8 @@ def _same_customer(a_phone, a_name, b_phone, b_name):
     present; otherwise a matching name counts (the form path carries a
     phone, quick capture often does not — keying on phone alone let
     the same commitment slip past the duplicate guard)."""
-    pa = "".join(ch for ch in str(a_phone or "") if ch.isdigit())
-    pb = "".join(ch for ch in str(b_phone or "") if ch.isdigit())
+    pa = normalize_phone(a_phone)
+    pb = normalize_phone(b_phone)
     if pa and pb:
         return pa == pb
     na = _norm_commitment_text(a_name)
@@ -760,6 +767,7 @@ def _update_callback_topic(graph, cb_id, topic):
 
 def add_callback_ex(graph, customer_phone, customer_name, staff, topic, promised_at,
                     force=False):
+    customer_phone = normalize_phone(customer_phone)
     """(callback_id, created). created=False means an identical open
     callback already existed and was returned instead of duplicated.
     force=True is the user's explicit "log anyway" — a genuinely
@@ -889,6 +897,7 @@ def promise_counts_from(promises):
 
 def add_promise_ex(graph, customer_phone, customer_name, staff, promise, deadline_at,
                    source=None, callback_id=None, force=False):
+    customer_phone = normalize_phone(customer_phone)
     """(promise_id, created). created=False means an identical open
     promise already existed and was returned instead of duplicated.
     force=True is the user's explicit "log anyway"."""
@@ -1006,6 +1015,7 @@ def advance_ticket(graph, ticket_id):
 # ---------------------------------------------------------------------------
 
 def neighborhood(graph, phone):
+    phone = normalize_phone(phone)
     """Customer-centered subgraph -> {nodes, edges} for vis.js."""
     if _is_memory(graph):
         return graph.neighborhood(phone)
@@ -1204,6 +1214,7 @@ def staff_leaderboard(graph):
         s["score"] = s["cb_on_time"] * 10 + s["pr_kept"] * 10 + s["cb_done"] * 2
         # Same on-time definition as every other surface.
         _den = s["cb_done"] + s.get("cb_overdue", 0)
+        s["cb_due"] = _den  # callbacks that came due: done + still-overdue
         s["cb_compliance"] = (ontime_pct(s["cb_on_time"], s["cb_done"],
                                          s.get("cb_overdue", 0))
                               if _den else None)
@@ -1242,6 +1253,23 @@ def valuate_tradein(make, model, year, mileage_miles, condition="good"):
     """Transparent trade-in estimate (USD, miles). Returns low/mid/high + breakdown."""
     import time as _t
     mk, md = (make or "").strip().lower(), (model or "").strip().lower()
+    if not mk or not md:
+        return {"error": "Please enter the make and model of your car "
+                          "so we can value it."}
+    import time as _t2
+    _cur = _t2.gmtime().tm_year
+    try:
+        _yr = int(year)
+    except (TypeError, ValueError):
+        return {"error": "Please enter a valid year for your car."}
+    if _yr < 1950 or _yr > _cur + 1:
+        return {"error": f"Please enter a year between 1950 and {_cur + 1}."}
+    try:
+        _miles = int(mileage_miles or 0)
+    except (TypeError, ValueError):
+        return {"error": "Please enter the mileage as a number."}
+    if _miles < 0:
+        return {"error": "Mileage cannot be negative."}
     cond = (condition or "good").strip().lower()
     if cond not in CONDITION_MULT:
         cond = "good"
@@ -1312,6 +1340,7 @@ TESTDRIVE_SLOTS = ["10:00 AM", "11:30 AM", "1:00 PM", "2:30 PM", "4:00 PM", "5:3
 
 
 def book_testdrive(graph, customer_phone, customer_name, stock_no, date, time_slot):
+    customer_phone = normalize_phone(customer_phone)
     if _is_memory(graph):
         return graph.book_testdrive(customer_phone, customer_name, stock_no,
                                     date, time_slot)
@@ -1402,15 +1431,16 @@ def service_due(graph):
 # ---------------------------------------------------------------------------
 
 def customer_memory(graph, phone):
+    phone = normalize_phone(phone)
     """Everything the brain knows about a customer, in one card."""
     cust = find_customer_by_phone(graph, phone)
     if not cust:
         return {"error": "customer not found", "phone": phone}
     hist = customer_history(graph, phone)
     promises = [p for p in list_promises(graph)
-                if p.get("customer_phone") == phone and p.get("status") == "pending"]
+                if normalize_phone(p.get("customer_phone")) == phone and p.get("status") == "pending"]
     callbacks = [c for c in list_callbacks(graph)
-                 if c.get("customer_phone") == phone and c.get("status") == "pending"]
+                 if normalize_phone(c.get("customer_phone")) == phone and c.get("status") == "pending"]
     if _is_memory(graph):
         veh = graph.customer_vehicles(phone)
     else:

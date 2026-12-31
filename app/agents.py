@@ -1080,6 +1080,7 @@ def handle_message(graph, phone: str, name: str, message: str,
     `timezone` is the workspace's IANA timezone name; callback times are
     parsed and confirmed in that zone (demo default America/New_York).
     """
+    phone = G.normalize_phone(phone)
     tz = timeutil.tz_for(timezone)
     # Roman Urdu input -> Roman Urdu reply, whatever the UI toggle says.
     if detect_roman_urdu(message):

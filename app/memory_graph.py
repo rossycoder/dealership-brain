@@ -10,6 +10,31 @@ import time
 import uuid
 
 
+def normalize_phone(phone):
+    """Canonical phone identity: 0300... and +92300... are one customer.
+    Pakistan mobile (03xxxxxxxxx / 92xxxxxxxxxx) -> +92..., US 10-digit
+    or 1+10-digit -> +1..., 00 international prefix -> +, any other
+    +-prefixed number keeps its country code. Short/test strings are
+    returned trimmed unchanged so genuinely different numbers never merge."""
+    raw = str(phone or "").strip()
+    if not raw:
+        return ""
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if raw.startswith("+"):
+        return "+" + digits if digits else raw
+    if digits.startswith("00") and len(digits) > 4:
+        return "+" + digits[2:]
+    if len(digits) == 11 and digits.startswith("03"):
+        return "+92" + digits[1:]
+    if len(digits) == 12 and digits.startswith("92"):
+        return "+" + digits
+    if len(digits) == 11 and digits.startswith("1"):
+        return "+" + digits
+    if len(digits) == 10 and digits[0] in "23456789":
+        return "+1" + digits
+    return raw
+
+
 def _convo_topic(intent):
     """Human topic label for a conversation — internal intent values
     never reach the public UI."""
@@ -62,6 +87,10 @@ class MemoryGraph:
             self._seed()
 
     def _add_node(self, labels, props):
+        props = dict(props)
+        for _k in ("phone", "customer_phone"):
+            if props.get(_k):
+                props[_k] = normalize_phone(props[_k])
         nid = self._next_id
         self._next_id += 1
         self._nodes[nid] = {"labels": labels if isinstance(labels, list) else [labels],
@@ -76,7 +105,10 @@ class MemoryGraph:
         for nid, n in self._nodes.items():
             if label and label not in n["labels"]:
                 continue
-            if all(n["props"].get(k) == v for k, v in props.items()):
+            if all((normalize_phone(n["props"].get(k)) == normalize_phone(v)
+                    if k in ("phone", "customer_phone")
+                    else n["props"].get(k) == v)
+                   for k, v in props.items()):
                 out.append((nid, n))
         return out
 
@@ -98,6 +130,7 @@ class MemoryGraph:
     # -- public API used by graph.py helpers ---------------------------------
 
     def find_customer_by_phone(self, phone):
+        phone = normalize_phone(phone)
         found = self._find("Customer", phone=phone)
         if not found:
             return None
@@ -112,6 +145,7 @@ class MemoryGraph:
     def update_customer_preferences(self, phone, name, budget=None,
                                     colour=None, body_type=None,
                                     transmission=None):
+        phone = normalize_phone(phone)
         """Persist stated budget/preferences on the customer record so
         Customer Notes and the next turn agree (review 2026-12-30:
         Budget $0 / Preferences empty after the customer stated both)."""
@@ -136,6 +170,7 @@ class MemoryGraph:
         return self.find_customer_by_phone(phone)
 
     def customer_history(self, phone, limit=5):
+        phone = normalize_phone(phone)
         found = self._find("Customer", phone=phone)
         if not found:
             return {"conversations": [], "tickets": []}
@@ -188,7 +223,7 @@ class MemoryGraph:
 
         def ckey(p, n):
             p = str(p or "").strip()
-            return ("p:" + "".join(ch for ch in p if ch.isdigit() or ch == "+")) if p \
+            return ("p:" + normalize_phone(p)) if p \
                 else "n:" + norm(n)
 
         text_key = "topic" if label == "Callback" else "promise"
@@ -221,6 +256,7 @@ class MemoryGraph:
 
     def add_callback(self, customer_phone, customer_name, staff, topic, promised_at,
                      force=False):
+        customer_phone = normalize_phone(customer_phone)
         # force = the user's explicit "log anyway" past the guard.
         dup = None if force else self._open_duplicate(
             "Callback", customer_phone, customer_name,
@@ -276,6 +312,7 @@ class MemoryGraph:
 
     def add_promise(self, customer_phone, customer_name, staff, promise, deadline_at,
                     source=None, callback_id=None, force=False):
+        customer_phone = normalize_phone(customer_phone)
         if callback_id:
             # One tracked promise per callback, even if a repeat ask
             # reworded it ("…about the SUV").
@@ -431,6 +468,7 @@ class MemoryGraph:
         return stock_no
 
     def neighborhood(self, phone):
+        phone = normalize_phone(phone)
         """Customer-centered subgraph for vis.js: nodes + edges."""
         found = self._find("Customer", phone=phone)
         if not found:
@@ -511,7 +549,7 @@ class MemoryGraph:
             if "Callback" not in labels and "Promise" not in labels:
                 continue
             p = n["props"]
-            if p.get("customer_phone") != phone:
+            if normalize_phone(p.get("customer_phone")) != phone:
                 continue
             if "Callback" in labels:
                 key = f"cb:{p.get('id')}"
@@ -658,12 +696,14 @@ class MemoryGraph:
         for s in staff.values():
             s["score"] = s["cb_on_time"] * 10 + s["pr_kept"] * 10 + s["cb_done"] * 2
             _den = s["cb_done"] + s.get("cb_overdue", 0)
+            s["cb_due"] = _den  # callbacks that came due: done + still-overdue
             s["cb_compliance"] = round(100 * s["cb_on_time"] / _den, 1) if _den else None
             board.append(s)
         board.sort(key=lambda s: s["score"], reverse=True)
         return {"leaderboard": board}
 
     def record_conversation(self, phone, name, summary, intent):
+        phone = normalize_phone(phone)
         found = self._find("Customer", phone=phone)
         if found:
             nid, _ = found[0]
@@ -758,6 +798,7 @@ class MemoryGraph:
     # -- test drives / service reminders / memory card (new features) ---------
 
     def book_testdrive(self, customer_phone, customer_name, stock_no, date, time_slot):
+        customer_phone = normalize_phone(customer_phone)
         from app.graph import TESTDRIVE_SLOTS
         if time_slot not in TESTDRIVE_SLOTS:
             return {"ok": False,
@@ -834,6 +875,7 @@ class MemoryGraph:
         return {"reminders": out, "interval_days": SERVICE_INTERVAL_DAYS}
 
     def customer_vehicles(self, phone):
+        phone = normalize_phone(phone)
         """Buckets of vehicles linked to a customer (for the memory card)."""
         found = self._find("Customer", phone=phone)
         if not found:
@@ -849,6 +891,7 @@ class MemoryGraph:
         return buckets
 
     def create_ticket(self, phone, issue, priority="normal"):
+        phone = normalize_phone(phone)
         found = self._find("Customer", phone=phone)
         if not found:
             return None
@@ -879,6 +922,39 @@ class MemoryGraph:
                           for r in (data.get("rels") or [])]
             self._next_id = int(data.get("next_id") or
                                 (max(self._nodes) + 1 if self._nodes else 1))
+            # Phone-format duplicates from older snapshots (0300... vs
+            # +92300...) merge into one customer on load.
+            for _n in self._nodes.values():
+                for _k in ("phone", "customer_phone"):
+                    if _n["props"].get(_k):
+                        _n["props"][_k] = normalize_phone(_n["props"][_k])
+            _keep, _remap = {}, {}
+            for _nid in sorted(self._nodes):
+                _n = self._nodes[_nid]
+                if "Customer" not in _n["labels"] or not _n["props"].get("phone"):
+                    continue
+                _ph = _n["props"]["phone"]
+                if _ph in _keep:
+                    _remap[_nid] = _keep[_ph]
+                    _kp = self._nodes[_keep[_ph]]["props"]
+                    for _k, _v in _n["props"].items():
+                        if _v not in (None, "", 0) and _kp.get(_k) in (None, "", 0):
+                            _kp[_k] = _v
+                else:
+                    _keep[_ph] = _nid
+            if _remap:
+                for _nid in _remap:
+                    del self._nodes[_nid]
+                _seen = set()
+                _rels = []
+                for _r in self._rels:
+                    _r = {"from": _remap.get(_r["from"], _r["from"]),
+                          "to": _remap.get(_r["to"], _r["to"]),
+                          "type": _r["type"]}
+                    _key = (_r["from"], _r["to"], _r["type"])
+                    if _key not in _seen and _r["from"] != _r["to"]:
+                        _seen.add(_key); _rels.append(_r)
+                self._rels = _rels
         except Exception:
             pass  # a corrupt snapshot must never break the tenant
 
